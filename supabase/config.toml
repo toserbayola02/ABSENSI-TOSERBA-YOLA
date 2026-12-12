@@ -1,0 +1,4 @@
+project_id = "zgphdifjgtpsjlyrkfom"
+
+[functions.manage-employee-account]
+verify_jwt = true
