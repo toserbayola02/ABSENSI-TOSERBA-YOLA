@@ -278,8 +278,8 @@ function ReportsPage({employees,attendance,schedules,leaves,range,year,month}){
       const counts=summaryCodes.map(code=>codes.filter(x=>x===code).length);
       matrix.push([i+1,e.full_name,e.position||'',...codes,rec.filter(x=>x.attendance_code==='1'||x.check_in_at).length,...counts]);
     });
-    const attendanceRows=[['Tanggal','Nama Karyawan','Kode','Jam Masuk','Jam Pulang','Terlambat (menit)','Catatan']];
-    [...attendance].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999)).forEach(x=>attendanceRows.push([x.work_date,x.employees?.full_name||'—',x.attendance_code||'',x.check_in_at?new Date(x.check_in_at).toLocaleTimeString('id-ID'):'',x.check_out_at?new Date(x.check_out_at).toLocaleTimeString('id-ID'):'',x.late_minutes||0,x.note||'']));
+    const attendanceRows=[['Tanggal','Nama Karyawan','Kode','Jam Masuk','Jam Pulang','Terlambat (menit)','Pulang Cepat (menit)','Catatan']];
+    [...attendance].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999)).forEach(x=>attendanceRows.push([x.work_date,x.employees?.full_name||'—',x.attendance_code||'',x.check_in_at?new Date(x.check_in_at).toLocaleTimeString('id-ID'):'',x.check_out_at?new Date(x.check_out_at).toLocaleTimeString('id-ID'):'',x.late_minutes||0,x.early_leave_minutes||0,x.note||']));
     const scheduleRows=[['Tanggal','Nama Karyawan','Kode Shift','Catatan']];
     [...schedules].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999)).forEach(x=>scheduleRows.push([x.work_date,x.employees?.full_name||'—',x.shift_code,x.note||'']));
     const leaveRows=[['Nama Karyawan','Jenis','Tanggal Mulai','Tanggal Selesai','Alasan','Status']];
@@ -287,7 +287,7 @@ function ReportsPage({employees,attendance,schedules,leaves,range,year,month}){
     const wb=XLSX.utils.book_new();
     const addSheet=(name,data,widths)=>{const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=widths.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name);};
     addSheet('REKAP',matrix,[7,25,18,...dates.map(()=>5),8,...summaryCodes.map(()=>6)]);
-    addSheet('ABSENSI',attendanceRows,[14,26,10,14,14,17,32]);
+    addSheet('ABSENSI',attendanceRows,[14,26,10,14,14,17,21,32]);
     addSheet('JADWAL',scheduleRows,[14,26,14,32]);
     addSheet('IZIN CUTI',leaveRows,[26,10,14,14,38,14]);
     const punctualityRows=[['Nama Karyawan','Jabatan','Hari Terlambat','Total Menit Terlambat','Hari Pulang Cepat','Total Menit Pulang Cepat'],...punctuality.map(x=>[x.name,x.position,x.lateDays,x.lateMinutes,x.earlyDays,x.earlyMinutes])];
