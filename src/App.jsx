@@ -55,6 +55,7 @@ function App() {
   useEffect(()=>{if(!supabase){setBusy(false);return;}supabase.auth.getSession().then(({data})=>{setSession(data.session);if(!data.session)setBusy(false);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);if(!s){setProfile(null);setEmployee(null);setBusy(false);}});return()=>subscription.unsubscribe();},[]);
   useEffect(()=>{if(session)loadProfile();},[session]);
   useEffect(()=>{if(session&&profile)loadData();},[session,profile,range.start,range.end]);
+  useEffect(()=>{if(!session||!profile)return;const timer=setInterval(async()=>{const {data}=await supabase.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(data)setNotifications(data);},30000);return()=>clearInterval(timer);},[session,profile]);
   async function loadProfile(){setBusy(true);const {data,error}=await supabase.from('profiles').select('*,employees(*)').eq('user_id',session.user.id).maybeSingle();if(error)flash(error.message,'error');if(data){setProfile(data);setEmployee(data.employees||null);}else{setProfile(null);flash('Akun belum memiliki profil akses. Hubungi Admin untuk mengaktifkannya.','error');}setBusy(false);}
   async function loadData(){
     const own=profile?.employee_id;
