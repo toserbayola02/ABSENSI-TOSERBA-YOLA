@@ -194,10 +194,13 @@ async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum te
   async function markAllNotificationsRead(){const ids=notifications.filter(x=>!x.is_read).map(x=>x.id);if(!ids.length)return;const {error}=await supabase.from('notifications').update({is_read:true}).in('id',ids);if(error)flash(error.message,'error');else setNotifications(rows=>rows.map(x=>({...x,is_read:true})));}
   async function signOut(){await supabase.auth.signOut();setSession(null);}
   async function punch(action,file){
+  if(!['check_in','check_out'].includes(action)){flash('Jenis absensi tidak valid.','error');return;}
+  if(!employee?.id||!session?.user?.id){flash('Profil karyawan belum siap. Silakan masuk ulang.','error');return;}
   if(!file){flash('Foto bukti absensi wajib dipilih.','error');return;}
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>6*1024*1024){flash('Foto harus JPG, PNG, atau WEBP dengan ukuran maksimal 6 MB.','error');return;}
   if(!navigator.geolocation){flash('Browser tidak mendukung GPS.','error');return;}
   setSaving(true);
+  let uploadedPath=null;
   try{
     const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
     const latitude=position.coords.latitude,longitude=position.coords.longitude;
@@ -210,11 +213,14 @@ async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum te
     const path=session.user.id+'/'+employee.id+'/'+today()+'/'+action+'-'+Date.now()+'.'+ext;
     const {error:uploadError}=await supabase.storage.from('attendance-evidence').upload(path,file,{contentType:file.type,upsert:false});
     if(uploadError)throw uploadError;
+    uploadedPath=path;
     const {error}=await supabase.rpc('record_my_attendance',{p_action:action,p_latitude:latitude,p_longitude:longitude,p_photo_path:path});
     if(error)throw error;
+    uploadedPath=null;
     flash(action==='check_in'?'Absen masuk berhasil, foto dan lokasi tersimpan.':'Absen pulang berhasil, foto dan lokasi tersimpan.');
     setModal('');setAttendanceAction('');await loadData();
   }catch(error){
+    if(uploadedPath){const {error:cleanupError}=await supabase.storage.from('attendance-evidence').remove([uploadedPath]);if(cleanupError)console.warn('Foto absensi gagal dibersihkan setelah transaksi ditolak:',cleanupError.message);}
     const message=error?.code===1?'Izin lokasi ditolak. Aktifkan akses lokasi browser lalu coba lagi.':error?.code===2?'Lokasi GPS belum tersedia. Coba aktifkan GPS dan ulangi.':error?.code===3?'Pengambilan lokasi terlalu lama. Coba lagi.':error?.message||'Absensi gagal diproses.';
     flash(message,'error');
   }finally{setSaving(false);}
@@ -423,7 +429,7 @@ async function saveGeofence(){
         <div className="period-toolbar"><div><span className="eyebrow">PERIODE REKAP 25–24</span><p>Pilih bulan akhir periode untuk melihat data.</p></div><div className="period-select"><select value={month} onChange={e=>setMonth(Number(e.target.value))}>{MONTHS.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select><select value={year} onChange={e=>setYear(Number(e.target.value))}>{Array.from({length:7},(_,i)=>new Date().getFullYear()-3+i).map(y=><option key={y}>{y}</option>)}</select><button className="icon-btn" onClick={loadData} title="Muat ulang"><RefreshCw size={16}/></button></div></div>
         {page==='dashboard'&&<Dashboard profile={profile} employee={employee} employees={employees} attendance={attendance} todayAttendance={todayAttendance} upcomingSchedules={upcomingSchedules} schedules={schedules} leaves={[...leaves,...historyLeaves]} swapRequests={swapRequests} stats={stats} range={range} isHR={isHR} punch={punch} onOpenPunch={action=>{setAttendanceAction(action);setModal('punch-evidence');}} saving={saving} openLeave={()=>setModal('leave')} setPage={setPage}/>}
         {page==='calendar'&&<CalendarPage employees={employees} schedules={schedules} attendance={attendance} range={range} isHR={isHR}/>}
-        {page==='attendance'&&<AttendancePage records={attendance} employees={employees} isHR={isHR} employee={employee} onRefresh={loadData} onCorrect={item=>{setEditingAttendance(item);setModal('attendance-correction');}} openLeave={()=>setModal('leave')} onOpenPunch={action=>{setAttendanceAction(action);setModal('punch-evidence');}} saving={saving} geofence={geofence} geofenceRadius={geofenceRadius} setGeofenceRadius={setGeofenceRadius} onSetGeofence={saveGeofence} onViewEvidence={viewAttendanceEvidence}/>}
+        {page==='attendance'&&<AttendancePage records={attendance} todayRecords={todayAttendance} employees={employees} isHR={isHR} employee={employee} onRefresh={loadData} onCorrect={item=>{setEditingAttendance(item);setModal('attendance-correction');}} openLeave={()=>setModal('leave')} onOpenPunch={action=>{setAttendanceAction(action);setModal('punch-evidence');}} saving={saving} geofence={geofence} geofenceRadius={geofenceRadius} setGeofenceRadius={setGeofenceRadius} onSetGeofence={saveGeofence} onViewEvidence={viewAttendanceEvidence}/>}
         {page==='schedules'&&<SchedulePage schedules={schedules} employees={employees} isHR={isHR} saving={saving} onAdd={()=>{setEditingSchedule(null);setModal('schedule');}} onBulk={()=>setModal('bulk-schedule')} onEdit={item=>{setEditingSchedule(item);setModal('schedule-edit');}} onDelete={deleteSchedule}/>}
         {page==='employees'&&isHR&&<EmployeesPage employees={visibleEmployees} search={search} setSearch={setSearch} onAdd={()=>{setEditingEmployee(null);setModal('employee');}} onEdit={item=>{setEditingEmployee(item);setModal('employee-edit');}} onImport={importWorkbook} onMove={moveEmployee} saving={saving}/>}
         {page==='leaves'&&<LeavesPage leaves={leaves} isHR={isHR} onAdd={()=>setModal('leave')} onReview={(item,status)=>setReviewingLeave({item,status})}/>}
@@ -548,11 +554,11 @@ function Dashboard({profile,employee,employees,attendance,todayAttendance,upcomi
   </>;
 }
 function CodePill({code}){return <span className={'code-pill '+(code==='1'?'present':code==='T'?'late':['M'].includes(code)?'absent':['OFF','OP'].includes(code)?'off':'leave')}>{code==='1'?'H':code}</span>}
-function AttendancePage({records,employees,isHR,employee,onRefresh,onCorrect,openLeave,onOpenPunch,saving,geofence,geofenceRadius,setGeofenceRadius,onSetGeofence,onViewEvidence}){
+function AttendancePage({records,todayRecords=[],employees,isHR,employee,onRefresh,onCorrect,openLeave,onOpenPunch,saving,geofence,geofenceRadius,setGeofenceRadius,onSetGeofence,onViewEvidence}){
   records=[...records].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999));
   const [recordSearch,setRecordSearch]=useState('');const [codeFilter,setCodeFilter]=useState('');
   const visibleRecords=records.filter(x=>(!codeFilter||x.attendance_code===codeFilter)&&(!recordSearch||[x.employees?.full_name,x.note,x.work_date].some(v=>String(v||'').toLowerCase().includes(recordSearch.toLowerCase()))));
-  const own=records.find(x=>x.employee_id===employee?.id&&x.work_date===today());
+  const own=todayRecords.find(x=>x.employee_id===employee?.id&&x.work_date===today())||records.find(x=>x.employee_id===employee?.id&&x.work_date===today());
   const completed=Boolean(own?.check_in_at&&own?.check_out_at);
   const todayLabel=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const timeLabel=value=>value?new Date(value).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'--:--';
