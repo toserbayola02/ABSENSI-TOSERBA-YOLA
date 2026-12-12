@@ -328,11 +328,18 @@ async function saveGeofence(){
     setSaving(false);flash(auditError?'Pengajuan tersimpan, tetapi riwayat aktivitas gagal dicatat.':'Pengajuan berhasil dikirim ke HRD.',auditError?'error':'success');setModal('');await loadData();
   }
   async function reviewLeave(item,status,reviewNote=''){
+    if(!item||item.status!=='pending'){flash('Pengajuan ini sudah diproses. Muat ulang daftar sebelum melanjutkan.','error');return;}
+    if(!['approved','rejected'].includes(status)){flash('Status keputusan tidak valid.','error');return;}
     if(status==='rejected'&&!String(reviewNote||'').trim()){flash('Alasan penolakan wajib diisi.','error');return;}
-    const payload={status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),review_note:String(reviewNote||'').trim()||null};
     setSaving(true);
-    const {data:updated,error}=await supabase.from('leave_requests').update(payload).eq('id',item.id).select('*').maybeSingle();
-    if(error||!updated){setSaving(false);flash(error?.message||'Pengajuan tidak ditemukan.','error');return;}
+    if(status==='approved'){
+      const {data:overlap,error:overlapError}=await supabase.from('leave_requests').select('id,start_date,end_date').eq('employee_id',item.employee_id).eq('status','approved').neq('id',item.id).lte('start_date',item.end_date).gte('end_date',item.start_date).limit(1);
+      if(overlapError){setSaving(false);flash('Tidak dapat memeriksa benturan dengan cuti yang sudah disetujui: '+overlapError.message,'error');return;}
+      if(overlap?.length){setSaving(false);flash('Persetujuan dibatalkan. Tanggal pengajuan bertabrakan dengan izin/cuti lain yang sudah disetujui.','error');return;}
+    }
+    const payload={status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),review_note:String(reviewNote||'').trim()||null};
+    const {data:updated,error}=await supabase.from('leave_requests').update(payload).eq('id',item.id).eq('status','pending').select('*').maybeSingle();
+    if(error||!updated){setSaving(false);flash(error?.message||'Pengajuan sudah diproses oleh pengguna lain atau tidak ditemukan. Muat ulang daftar.','error');return;}
     const {error:auditError}=await supabase.from('audit_logs').insert({actor_user_id:session.user.id,action:'REVIEW_LEAVE',table_name:'leave_requests',record_id:item.id,before_data:item,after_data:updated});
     await loadData();setSaving(false);if(auditError)flash('Status pengajuan diperbarui, tetapi riwayat aktivitas gagal dicatat: '+auditError.message,'error');else flash('Status pengajuan diperbarui dan tercatat di riwayat.');
   }
