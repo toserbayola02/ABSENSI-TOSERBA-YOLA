@@ -221,10 +221,28 @@ function Dashboard({profile,employee,employees,attendance,leaves,swapRequests,st
   const pendingLeaves=(leaves||[]).filter(x=>x.status==='pending').sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
   const pendingSwaps=(swapRequests||[]).filter(x=>x.status==='awaiting_hr').sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
   const pendingTotal=pendingLeaves.length+pendingSwaps.length;
+  const teamAnalysis=(employees||[]).filter(x=>x.employment_status!=='nonaktif').map(person=>{const records=(attendance||[]).filter(x=>x.employee_id===person.id);const present=records.filter(x=>x.check_in_at||['1','T','PS'].includes(x.attendance_code)).length;const late=records.filter(x=>Number(x.late_minutes)>0);const early=records.filter(x=>Number(x.early_leave_minutes)>0);return {id:person.id,name:person.full_name,present,lateCount:late.length,lateMinutes:late.reduce((n,x)=>n+(Number(x.late_minutes)||0),0),earlyCount:early.length,earlyMinutes:early.reduce((n,x)=>n+(Number(x.early_leave_minutes)||0),0),records:records.length};});
+  const attendanceLeaders=[...teamAnalysis].filter(x=>x.records>0).sort((a,b)=>b.present-a.present||a.lateMinutes-b.lateMinutes||a.name.localeCompare(b.name)).slice(0,3);
+  const punctualityAlerts=[...teamAnalysis].filter(x=>x.lateCount>0||x.earlyCount>0).sort((a,b)=>b.lateMinutes-a.lateMinutes||b.earlyMinutes-a.earlyMinutes||a.name.localeCompare(b.name)).slice(0,3);
+
   const [clock,setClock]=useState(new Date());useEffect(()=>{const t=setInterval(()=>setClock(new Date()),1000);return()=>clearInterval(t);},[]);
   return <><div className="welcome-card"><div><span className="eyebrow">RUANG KERJA YOLA</span><h2>Halo, {profile.full_name.split(' ')[0]} <span>✦</span></h2><p>{isHR?'Pantau aktivitas tim dan kelola kehadiran dengan lebih mudah.':'Semangat bekerja hari ini. Jangan lupa catat kehadiranmu.'}</p><div className="welcome-meta"><span><CalendarDays size={14}/>{clock.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><span><Clock3 size={14}/>{clock.toLocaleTimeString('id-ID')}</span></div></div><div className="welcome-orb"><div className="orb-inner"><Activity size={34}/><b>YOLA</b><small>ATTENDANCE</small></div></div></div>
   {!isHR&&<div className="punch-card"><div><span className="eyebrow">ABSENSI HARI INI</span><h3>{own?.check_in_at?'Kehadiran sudah tercatat':'Siap memulai hari?'}</h3><p>{own?.check_in_at?'Masuk: '+new Date(own.check_in_at).toLocaleTimeString('id-ID'):'Tekan tombol masuk saat mulai bekerja.'}{own?.check_out_at?' • Pulang: '+new Date(own.check_out_at).toLocaleTimeString('id-ID'):''}</p></div><div className="punch-actions"><button className="primary" disabled={saving||!!own?.check_in_at} onClick={()=>punch('check_in')}><Fingerprint size={17}/> Absen Masuk</button><button className="secondary" disabled={saving||!own?.check_in_at||!!own?.check_out_at} onClick={()=>punch('check_out')}><LogOut size={17}/> Absen Pulang</button><button className="text-button" onClick={openLeave}>Ajukan izin / cuti</button></div></div>}
   {isHR&&<PeriodCards stats={stats}/>}
+  {isHR&&<section className="team-analysis-section">
+    <div className="section-heading"><div><span className="eyebrow">ANALISIS KINERJA TIM</span><h3>Pantauan kehadiran karyawan</h3><p>Ringkasan berdasarkan catatan absensi periode {fmtDate(range.start)} sampai {fmtDate(range.end)}.</p></div><button className="text-button" onClick={()=>setPage('reports')}>Laporan lengkap <span>→</span></button></div>
+    <div className="team-analysis-grid">
+      <div className="panel team-analysis-card"><div className="team-analysis-head"><div><span className="team-analysis-icon positive"><Trophy size={17}/></span><div><b>Kehadiran terbanyak</b><small>Urutan jumlah hari hadir tercatat</small></div></div><span className="soft-tag">TOP 3</span></div>
+        {attendanceLeaders.map((x,i)=><div className="team-analysis-row" key={x.id}><span className="team-rank">{i+1}</span><b>{x.name}</b><strong>{x.present} <small>hari</small></strong></div>)}
+        {!attendanceLeaders.length&&<div className="approval-empty">Belum ada catatan kehadiran untuk periode ini.</div>}
+      </div>
+      <div className="panel team-analysis-card"><div className="team-analysis-head"><div><span className="team-analysis-icon attention"><AlertTriangle size={17}/></span><div><b>Perlu perhatian</b><small>Menit terlambat dan pulang cepat tertinggi</small></div></div><span className="soft-tag">TOP 3</span></div>
+        {punctualityAlerts.map((x,i)=><div className="team-analysis-row alert-row" key={x.id}><span className="team-rank">{i+1}</span><b>{x.name}</b><span className="team-analysis-detail"><strong>{x.lateMinutes} <small>mnt telat</small></strong><strong>{x.earlyMinutes} <small>mnt PC</small></strong></span></div>)}
+        {!punctualityAlerts.length&&<div className="approval-empty">Tidak ada keterlambatan atau pulang cepat tercatat.</div>}
+      </div>
+    </div>
+    <p className="team-analysis-note"><Info size={13}/> Ini adalah indikator jumlah catatan, bukan penilaian kinerja keseluruhan. Perhatikan jumlah jadwal kerja dan kondisi izin sebelum mengambil keputusan.</p>
+  </section>}
   {isHR&&<section className="approval-overview">
     <div className="section-heading"><div><span className="eyebrow">TINDAKAN YANG MENUNGGU</span><h3>Antrian persetujuan</h3><p>{pendingTotal?pendingTotal+' proses perlu ditinjau oleh ADMIN/HRD.':'Tidak ada pengajuan yang menunggu persetujuan.'}</p></div><span className={'approval-total '+(pendingTotal?'has-pending':'')}>{pendingTotal} menunggu</span></div>
     <div className="approval-grid">
