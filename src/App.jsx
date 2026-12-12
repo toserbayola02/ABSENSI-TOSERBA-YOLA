@@ -175,7 +175,7 @@ function App() {
         {page==='schedules'&&<SchedulePage schedules={schedules} employees={employees} isHR={isHR} onAdd={()=>setModal('schedule')} onBulk={()=>setModal('bulk-schedule')}/>}
         {page==='employees'&&isHR&&<EmployeesPage employees={visibleEmployees} search={search} setSearch={setSearch} onAdd={()=>{setEditingEmployee(null);setModal('employee');}} onEdit={item=>{setEditingEmployee(item);setModal('employee-edit');}} onImport={importWorkbook} onMove={moveEmployee} saving={saving}/>}
         {page==='leaves'&&<LeavesPage leaves={leaves} isHR={isHR} onAdd={()=>setModal('leave')} onReview={(item,status)=>setReviewingLeave({item,status})}/>}
-        {page==='shift-swaps'&&<ShiftSwapPage requests={swapRequests} schedules={schedules} employee={employee} isHR={isHR} saving={saving} onAdd={()=>setModal('shift-swap')} onConfirm={confirmShiftSwap} onReview={item=>setReviewingSwap(item)}/>
+        {page==='shift-swaps'&&<ShiftSwapPage requests={swapRequests} schedules={schedules} employee={employee} isHR={isHR} saving={saving} onAdd={()=>setModal('shift-swap')} onConfirm={confirmShiftSwap} onReview={item=>setReviewingSwap(item)}/>}
         {page==='reports'&&isHR&&<ReportsPage employees={employees} attendance={attendance} schedules={schedules} leaves={leaves} range={range} year={year} month={month}/>}
         {page==='activity'&&isHR&&<ActivityPage logs={auditLogs} actors={auditActors} onRefresh={loadData}/>}
       </section>
