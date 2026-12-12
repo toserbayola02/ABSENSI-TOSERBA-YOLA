@@ -200,3 +200,122 @@
 .missing-attendance-row b{font-size:12px;color:var(--text,#263449)}
 .missing-attendance-row small{font-size:10px;color:var(--muted,#788596)}
 @media(max-width:600px){.missing-attendance-panel{padding:12px}.missing-attendance-row{align-items:flex-start}.missing-attendance-row .status-tag{white-space:nowrap}}
+
+
+/* YOLA Attendance UI refresh — desktop, tablet and mobile */
+:root{
+  color-scheme:light;
+  --navy:#14243b;--navy2:#1d3653;--gold:#2f78a8;
+  --accent:#2679a8;--accent-soft:#eaf4f9;--muted:#718096;
+  --line:#e5ebf1;--green:#16865b;--surface:#fff;--surface-soft:#f5f8fb;
+}
+body{background:#f3f6fa;color:#1e2d40}
+button,input,select,textarea{font-size:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #55a6d133;outline-offset:2px}
+.sidebar{background:linear-gradient(180deg,#14243b 0%,#102035 100%);box-shadow:5px 0 24px #10203512}
+.brand-mark{background:linear-gradient(145deg,#b9e0ed,#4d91b2);color:#102b40;box-shadow:0 7px 18px #4d91b233}
+.nav-link.active{background:linear-gradient(90deg,#2b83b733,#2b83b710);color:#bce7f5;box-shadow:inset 3px 0 #55b3d3}
+.nav-link:hover{background:#ffffff12}
+.main-area{min-width:0}
+.topbar{box-shadow:0 3px 14px #1a2a4205}
+.topbar .eyebrow{color:#5b8ca8}
+.content{max-width:1720px}
+.welcome-card{background:radial-gradient(circle at 82% 24%,#32617e 0,#1d3b56 34%,#14243b 76%);box-shadow:0 14px 32px #16324b1c}
+.welcome-card .eyebrow{color:#a9d8e8}
+.welcome-card h2 span{color:#9bd7e9}
+.welcome-orb{background:linear-gradient(145deg,#c1e5ee,#5b9bb8);box-shadow:0 0 0 12px #9bd7e91c,0 0 55px #7ac1dc38}
+.orb-inner{color:#15334a}
+.primary{background:#176b91;box-shadow:0 4px 12px #176b9124}
+.primary:hover{background:#125778}
+.text-button,.panel-link{color:#176b91}
+.field input:focus,.field select:focus,.field textarea:focus,.login-card input:focus{border-color:#55a0c2;box-shadow:0 0 0 3px #55a0c21c}
+.stat-card,.panel,.punch-card,.report-summary>div{box-shadow:0 5px 18px #1b355008}
+.stat-card{transition:transform .18s ease,box-shadow .18s ease}
+.stat-card:hover{transform:translateY(-2px);box-shadow:0 9px 22px #1b355012}
+.period-select select,.filter-select,.search-box,.field input,.field select,.field textarea{min-height:40px}
+.table-wrap{overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#c5d2de transparent}
+th{position:sticky;top:0;z-index:1}
+.modal{max-height:min(88dvh,900px);overflow:auto}
+.modal-backdrop{overflow-y:auto;align-items:center}
+.login-art{background:radial-gradient(circle at 75% 30%,#32617e,#1b3a55 55%,#102035)}
+.login-art .eyebrow{color:#a9d8e8}
+.login-art h1 em{color:#9bd7e9}
+.login-art .brand-mark{background:linear-gradient(145deg,#b9e0ed,#4d91b2)}
+.login-foot svg{color:#3984a7}
+.code-pill.present{background:#e5f5ed;color:#16865b}
+.code-pill.late{background:#fff3dc;color:#a86e13}
+.status-tag.pending{background:#fff3dc;color:#986516}
+@media(min-width:1500px){
+  .sidebar{width:276px;padding:28px 19px}
+  .main-area{margin-left:276px;width:calc(100% - 276px)}
+  .topbar{height:98px;padding:0 46px}
+  .content{padding:36px 46px 30px}
+  .stats-grid{gap:18px}
+  .stat-card{padding:21px;min-height:142px}
+  .panel{border-radius:15px}
+}
+@media(max-width:1100px){
+  .sidebar{width:245px}
+  .main-area{margin-left:245px;width:calc(100% - 245px)}
+  .content{padding:24px 22px}
+  .topbar{padding:0 22px}
+}
+@media(max-width:760px){
+  .sidebar{width:min(86vw,310px);padding:20px 15px;box-shadow:18px 0 40px #07162938}
+  .main-area{margin-left:0;width:100%;min-width:0}
+  .topbar{height:68px;padding:0 14px}
+  .topbar h1{font-size:16px}
+  .top-left{gap:10px;min-width:0}
+  .top-right{gap:7px}
+  .user-chip{padding-left:8px}
+  .content{padding:17px 13px 24px}
+  .welcome-card{border-radius:14px;padding:20px;min-height:174px}
+  .welcome-card:after{right:-100px}
+  .welcome-card p{font-size:11px;max-width:250px}
+  .punch-card{padding:16px;border-radius:12px}
+  .punch-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .punch-actions button{min-height:42px}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .stat-card{min-width:0;padding:12px;min-height:112px;border-radius:11px}
+  .stat-value{font-size:21px}
+  .stat-title{font-size:9px}
+  .section-heading{align-items:flex-start;gap:8px}
+  .page-intro{margin-bottom:17px}
+  .page-intro>.button-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .page-intro>.button-row>*{min-width:0}
+  .panel-head{padding:14px}
+  .table-note{padding:11px 12px;line-height:1.5}
+  .modal-backdrop{padding:10px;align-items:flex-end}
+  .modal{width:100%;max-height:91dvh;border-radius:17px 17px 12px 12px}
+  .modal-form{padding:15px}
+  .modal-head{padding:15px}
+  .modal-actions{position:sticky;bottom:-15px;background:#fff;padding:12px 0 max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line);margin-top:8px}
+  .modal-actions button{min-height:42px;flex:1}
+  .app-footer{gap:8px;flex-wrap:wrap}
+}
+@media(max-width:480px){
+  .topbar h1{font-size:14px}
+  .topbar .eyebrow{font-size:7px;letter-spacing:1px}
+  .avatar{width:31px;height:31px}
+  .welcome-card h2{font-size:21px}
+  .welcome-orb{width:76px;height:76px}
+  .orb-inner{width:64px;height:64px}
+  .welcome-meta{font-size:9px}
+  .stat-icon{width:30px;height:30px;margin-bottom:9px}
+  .stat-value{font-size:19px}
+  .period-select{gap:5px}
+  .period-select select{padding:8px 9px;min-width:0}
+  .report-summary{gap:8px}
+  .report-summary>div{padding:11px}
+  .report-summary b{font-size:12px}
+  .button-row{gap:6px}
+  .button-row .primary,.button-row .secondary{padding:9px 10px;font-size:10px}
+  .form-grid{grid-template-columns:1fr}
+  .search-box input{min-width:0}
+  .calendar-date-grid{gap:3px}
+  .calendar-date{min-height:58px}
+  .toast{right:10px;bottom:max(10px,env(safe-area-inset-bottom));font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
