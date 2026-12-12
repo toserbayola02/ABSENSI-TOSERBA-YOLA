@@ -101,7 +101,7 @@ function App() {
   }
   async function exportSystemBackup(){
   if(role!=='admin'){flash('Cadangan data hanya dapat dibuat oleh ADMIN.','error');return;}
-  const tables=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+  const tables=['employees','profiles','shift_codes','attendance_codes','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
   setBackupBusy(true);
   try{
     const data={};
@@ -110,7 +110,7 @@ function App() {
       while(true){const {data:batch,error}=await supabase.from(table).select('*').range(offset,offset+999);if(error)throw new Error(table+': '+error.message);rows.push(...(batch||[]));if(!batch||batch.length<1000)break;offset+=1000;}
       data[table]=rows;
     }
-    const backup={application:'Absensi Digital Toserba YOLA',format_version:1,created_at:new Date().toISOString(),note:'Cadangan data tabel aplikasi. File foto absensi berada di private storage dan tidak disertakan dalam JSON ini.',tables:data};
+    const backup={application:'Absensi Digital Toserba YOLA',format_version:2,created_at:new Date().toISOString(),note:'Cadangan seluruh tabel aplikasi termasuk kode referensi shift dan absensi. File foto absensi berada di private storage dan tidak disertakan dalam JSON ini.',tables:data};
     const canonical=JSON.stringify(backup);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical));
     backup.integrity={algorithm:'SHA-256',value:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')};
     const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
@@ -125,10 +125,12 @@ async function validateSystemBackup(file){
   try{
     if(!file||file.size>100*1024*1024)throw new Error('Pilih file JSON maksimal 100 MB.');
     const parsed=JSON.parse(await file.text());
-    const expected=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
-    if(parsed?.application!=='Absensi Digital Toserba YOLA'||parsed?.format_version!==1||!parsed.tables||typeof parsed.tables!=='object')throw new Error('File bukan cadangan resmi Absensi Digital Toserba YOLA versi 1.');
+    const legacyExpected=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+    const expected=['employees','profiles','shift_codes','attendance_codes','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+    if(parsed?.application!=='Absensi Digital Toserba YOLA'||![1,2].includes(parsed?.format_version)||!parsed.tables||typeof parsed.tables!=='object')throw new Error('File bukan cadangan resmi Absensi Digital Toserba YOLA versi yang didukung.');
+    const required=parsed.format_version===1?legacyExpected:expected;
     const actual=Object.keys(parsed.tables);
-    if(expected.some(t=>!Array.isArray(parsed.tables[t]))||actual.some(t=>!expected.includes(t)))throw new Error('Struktur tabel cadangan tidak lengkap atau memuat tabel yang tidak dikenal.');
+    if(required.some(t=>!Array.isArray(parsed.tables[t]))||actual.some(t=>!required.includes(t)))throw new Error('Struktur tabel cadangan tidak lengkap atau memuat tabel yang tidak dikenal.');
     if(!parsed.integrity||parsed.integrity.algorithm!=='SHA-256'||typeof parsed.integrity.value!=='string')throw new Error('File belum memiliki tanda integritas SHA-256. Buat cadangan baru dari aplikasi.');
     const core={application:parsed.application,format_version:parsed.format_version,created_at:parsed.created_at,note:parsed.note,tables:parsed.tables};
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(core)));
@@ -137,10 +139,11 @@ async function validateSystemBackup(file){
     const rows=parsed.tables, issues=[];
     const keySets={};
     const checkUnique=(table,key)=>{const seen=new Set();for(const [index,row] of rows[table].entries()){const value=row?.[key];if(value===undefined||value===null||value===''){issues.push(table+' · baris '+(index+1)+' tidak memiliki '+key);continue;}if(seen.has(value))issues.push(table+' · duplikat '+key+': '+value);seen.add(value);}keySets[table]=seen;};
-    [['employees','id'],['profiles','user_id'],['attendance_records','id'],['work_schedules','id'],['leave_requests','id'],['shift_swap_requests','id'],['notifications','id'],['audit_logs','id']].forEach(([table,key])=>checkUnique(table,key));
+    [['employees','id'],['profiles','user_id'],...(parsed.format_version>=2?[['shift_codes','code'],['attendance_codes','code']]:[]),['attendance_records','id'],['work_schedules','id'],['leave_requests','id'],['shift_swap_requests','id'],['notifications','id'],['audit_logs','id']].forEach(([table,key])=>checkUnique(table,key));
     const employeeIds=keySets.employees||new Set(), profileIds=keySets.profiles||new Set();
     const checkRef=(table,field,allowed,optional=false)=>rows[table].forEach((row,index)=>{const value=row?.[field];if((value===null||value===undefined||value==='')&&optional)return;if(!allowed.has(value))issues.push(table+' · baris '+(index+1)+' '+field+' tidak ditemukan pada cadangan terkait.');});
     ['attendance_records','work_schedules','leave_requests'].forEach(table=>checkRef(table,'employee_id',employeeIds));
+    if(parsed.format_version>=2){const shiftIds=keySets.shift_codes||new Set(),attendanceIds=keySets.attendance_codes||new Set();checkRef('work_schedules','shift_code',shiftIds);checkRef('attendance_records','attendance_code',attendanceIds);checkRef('leave_requests','attendance_code',attendanceIds);}
     rows.profiles.forEach((row,index)=>{if(row.employee_id&&!employeeIds.has(row.employee_id))issues.push('profiles · baris '+(index+1)+' employee_id tidak ditemukan pada employees.');});
     ['requester_employee_id','target_employee_id'].forEach(field=>checkRef('shift_swap_requests',field,employeeIds));
     const profileRefs=[['attendance_records','created_by'],['attendance_records','updated_by'],['work_schedules','created_by'],['leave_requests','reviewed_by'],['shift_swap_requests','reviewed_by'],['notifications','recipient_user_id'],['audit_logs','actor_user_id'],['attendance_geofence','updated_by']];
@@ -149,7 +152,7 @@ async function validateSystemBackup(file){
     checkPairUnique('attendance_records',['employee_id','work_date']);
     checkPairUnique('work_schedules',['employee_id','work_date']);
     if(issues.length)throw new Error('Validasi hubungan data menemukan '+issues.length+' masalah. Contoh: '+issues.slice(0,5).join(' | '));
-    const counts=Object.fromEntries(expected.map(t=>[t,rows[t].length]));
+    const counts=Object.fromEntries(required.map(t=>[t,rows[t].length]));
     setBackupPreview({fileName:file.name,createdAt:parsed.created_at,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),integrity:'valid'});
     flash('File cadangan valid. Ini baru pemeriksaan, belum memulihkan data.');
   }catch(error){flash(error?.message||'File cadangan tidak dapat divalidasi.','error');}
@@ -161,16 +164,19 @@ async function compareSystemBackup(file){
   try{
     if(!file||file.size>100*1024*1024)throw new Error('Pilih file JSON maksimal 100 MB.');
     const parsed=JSON.parse(await file.text());
-    const expected=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
-    if(parsed?.application!=='Absensi Digital Toserba YOLA'||parsed?.format_version!==1||!parsed.tables||expected.some(t=>!Array.isArray(parsed.tables[t]))||Object.keys(parsed.tables).some(t=>!expected.includes(t)))throw new Error('Struktur cadangan tidak sesuai.');
+    const legacyExpected=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+    const expected=['employees','profiles','shift_codes','attendance_codes','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+    if(parsed?.application!=='Absensi Digital Toserba YOLA'||![1,2].includes(parsed?.format_version)||!parsed.tables)throw new Error('Struktur cadangan tidak sesuai.');
+    const required=parsed.format_version===1?legacyExpected:expected;
+    if(required.some(t=>!Array.isArray(parsed.tables[t]))||Object.keys(parsed.tables).some(t=>!required.includes(t)))throw new Error('Struktur cadangan tidak sesuai.');
     if(parsed?.integrity?.algorithm!=='SHA-256'||typeof parsed.integrity.value!=='string')throw new Error('Tanda integritas tidak tersedia. Buat cadangan baru.');
     const core={application:parsed.application,format_version:parsed.format_version,created_at:parsed.created_at,note:parsed.note,tables:parsed.tables};
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(core)));
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
     if(hash!==parsed.integrity.value)throw new Error('Integritas file gagal. Analisis dibatalkan.');
-    const keys={employees:'id',profiles:'user_id',attendance_records:'id',work_schedules:'id',leave_requests:'id',shift_swap_requests:'id',notifications:'id',audit_logs:'id',attendance_geofence:'id'};
+    const keys={employees:'id',profiles:'user_id',shift_codes:'code',attendance_codes:'code',attendance_records:'id',work_schedules:'id',leave_requests:'id',shift_swap_requests:'id',notifications:'id',audit_logs:'id',attendance_geofence:'id'};
     const summary={};
-    for(const table of expected){
+    for(const table of required){
       const current=[];let offset=0;
       while(true){const {data,error}=await supabase.from(table).select('*').range(offset,offset+999);if(error)throw new Error('Tidak dapat membaca '+table+': '+error.message);current.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;}
       const key=keys[table],currentMap=new Map(current.map(row=>[String(row[key]),row]));
