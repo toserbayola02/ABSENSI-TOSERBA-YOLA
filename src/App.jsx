@@ -276,7 +276,7 @@ function ReportsPage({employees,attendance,schedules,leaves,range,year,month}){
     const rec=attendance.filter(x=>x.employee_id===e.id);
     const late=rec.filter(x=>Number(x.late_minutes)>0);
     const early=rec.filter(x=>Number(x.early_leave_minutes)>0);
-    return {id:e.id,name:e.full_name,position:e.position||'—',present:countAny(['1','T','PS']),lateDays:late.length,lateMinutes:late.reduce((n,x)=>n+(Number(x.late_minutes)||0),0),earlyDays:early.length,earlyMinutes:early.reduce((n,x)=>n+(Number(x.early_leave_minutes)||0),0),permission:countAny(['I','SB','IK']),sick:countAny(['SD','CD']),leave:countAny(['C','CH']),absent:countAny(['M'])};
+    return {id:e.id,name:e.full_name,position:e.position||'—',present:codes.filter((code,index)=>['1','T','PS'].includes(code)||(!code&&rec.some(x=>x.work_date===dateISO(dates[index])&&x.check_in_at))).length,lateDays:late.length,lateMinutes:late.reduce((n,x)=>n+(Number(x.late_minutes)||0),0),earlyDays:early.length,earlyMinutes:early.reduce((n,x)=>n+(Number(x.early_leave_minutes)||0),0),permission:countAny(['I','SB','IK']),sick:countAny(['SD','CD']),leave:countAny(['C','CH']),absent:countAny(['M'])};
   });
   const exportExcel=()=>{
     const matrix=[['TOSERBA YOLA — REKAP ABSENSI'],['Periode',fmtDate(range.start)+' sampai '+fmtDate(range.end)],[],['No','Nama','Jabatan',...dates.map(d=>d.getDate()),'JML',...summaryCodes]];
