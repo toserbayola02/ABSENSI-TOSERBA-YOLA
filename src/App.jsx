@@ -127,10 +127,11 @@ function App() {
   async function reviewLeave(item,status,reviewNote=''){
     if(status==='rejected'&&!String(reviewNote||'').trim()){flash('Alasan penolakan wajib diisi.','error');return;}
     const payload={status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),review_note:String(reviewNote||'').trim()||null};
+    setSaving(true);
     const {data:updated,error}=await supabase.from('leave_requests').update(payload).eq('id',item.id).select('*').maybeSingle();
-    if(error||!updated){flash(error?.message||'Pengajuan tidak ditemukan.','error');return;}
+    if(error||!updated){setSaving(false);flash(error?.message||'Pengajuan tidak ditemukan.','error');return;}
     const {error:auditError}=await supabase.from('audit_logs').insert({actor_user_id:session.user.id,action:'REVIEW_LEAVE',table_name:'leave_requests',record_id:item.id,before_data:item,after_data:updated});
-    await loadData();if(auditError)flash('Status pengajuan diperbarui, tetapi riwayat aktivitas gagal dicatat: '+auditError.message,'error');else flash('Status pengajuan diperbarui dan tercatat di riwayat.');
+    await loadData();setSaving(false);if(auditError)flash('Status pengajuan diperbarui, tetapi riwayat aktivitas gagal dicatat: '+auditError.message,'error');else flash('Status pengajuan diperbarui dan tercatat di riwayat.');
   }
   async function importWorkbook(file){
     if(!file)return;setSaving(true);
@@ -175,7 +176,7 @@ function App() {
       <footer className="app-footer"><span>© {new Date().getFullYear()} Toserba YOLA</span><span>ABSENSI DIGITAL <i/> SISTEM INTERNAL</span></footer>
     </main>
     {notice&&<div className={'toast '+notice.type}>{notice.type==='success'?<CheckCircle2 size={18}/>:<AlertCircle size={18}/>}<span>{notice.message}</span><button onClick={()=>setNotice(null)}><X size={15}/></button></div>}
-    {modal&&<Modal type={modal} employees={employees} initialEmployee={editingEmployee} initialAttendance={editingAttendance} onClose={()=>{setModal('');setEditingEmployee(null);setEditingAttendance(null);}} onEmployee={saveEmployee} onAttendanceCorrection={saveAttendanceCorrection} onSchedule={saveSchedule} onBulkSchedule={saveBulkSchedule} onLeave={saveLeave} saving={saving}/>} {reviewingLeave&&<Modal type="review-leave" initialLeave={reviewingLeave} onClose={()=>setReviewingLeave(null)} onReviewLeave={async(note)=>{await reviewLeave(reviewingLeave.item,reviewingLeave.status,note);setReviewingLeave(null);}} saving={saving}/>}
+    {modal&&<Modal type={modal} employees={employees} initialEmployee={editingEmployee} initialAttendance={editingAttendance} onClose={()=>{setModal('');setEditingEmployee(null);setEditingAttendance(null);}} onEmployee={saveEmployee} onAttendanceCorrection={saveAttendanceCorrection} onSchedule={saveSchedule} onBulkSchedule={saveBulkSchedule} onLeave={saveLeave} saving={saving}/>} {reviewingLeave&&<Modal type="review-leave" employees={employees} initialLeave={reviewingLeave} onClose={()=>setReviewingLeave(null)} onReviewLeave={async(note)=>{await reviewLeave(reviewingLeave.item,reviewingLeave.status,note);setReviewingLeave(null);}} saving={saving}/>}
   </div>;
 }
 
