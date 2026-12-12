@@ -366,6 +366,9 @@ function Dashboard({profile,employee,employees,attendance,schedules,leaves,swapR
   const repeatedLateAlerts=[...teamAnalysis].filter(x=>x.lateCount>=3).sort((a,b)=>b.lateCount-a.lateCount||b.lateMinutes-a.lateMinutes||a.name.localeCompare(b.name));
   const todaySchedules=(schedules||[]).filter(x=>x.work_date===today()&&!['OFF','OPG','OP'].includes(String(x.shift_code||'').toUpperCase()));
   const missingPunches=todaySchedules.filter(x=>!(attendance||[]).some(a=>a.employee_id===x.employee_id&&a.work_date===today())).map(x=>({...x,person:employees.find(e=>e.id===x.employee_id)})).filter(x=>x.person?.employment_status!=='nonaktif').sort((a,b)=>(Number(a.person?.display_order)||9999)-(Number(b.person?.display_order)||9999));
+  const tomorrowDate=()=>{const d=new Date();d.setDate(d.getDate()+1);return dateISO(d);};
+  const tomorrowKey=tomorrowDate();
+  const tomorrowSchedules=(schedules||[]).filter(x=>x.work_date===tomorrowKey&&!['OFF','OPG','OP'].includes(String(x.shift_code||'').toUpperCase())).map(x=>({...x,person:employees.find(e=>e.id===x.employee_id)})).filter(x=>x.person?.employment_status!=='nonaktif'&&(isHR||x.employee_id===employee?.id)).sort((a,b)=>(Number(a.person?.display_order)||9999)-(Number(b.person?.display_order)||9999));
 
   const [clock,setClock]=useState(new Date());useEffect(()=>{const t=setInterval(()=>setClock(new Date()),1000);return()=>clearInterval(t);},[]);
   return <><div className="welcome-card"><div><span className="eyebrow">RUANG KERJA YOLA</span><h2>Halo, {profile.full_name.split(' ')[0]} <span>✦</span></h2><p>{isHR?'Pantau aktivitas tim dan kelola kehadiran dengan lebih mudah.':'Semangat bekerja hari ini. Jangan lupa catat kehadiranmu.'}</p><div className="welcome-meta"><span><CalendarDays size={14}/>{clock.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><span><Clock3 size={14}/>{clock.toLocaleTimeString('id-ID')}</span></div></div><div className="welcome-orb"><div className="orb-inner"><Activity size={34}/><b>YOLA</b><small>ATTENDANCE</small></div></div></div>
@@ -390,6 +393,15 @@ function Dashboard({profile,employee,employees,attendance,schedules,leaves,swapR
     </div>
     <p className="team-analysis-note"><AlertCircle size={13}/> Ini adalah indikator jumlah catatan, bukan penilaian kinerja keseluruhan. Perhatikan jumlah jadwal kerja dan kondisi izin sebelum mengambil keputusan.</p>
   </section>}
+  <section className="missing-attendance-section">
+    <div className="section-heading"><div><span className="eyebrow">PERSIAPAN BESOK</span><h3>Pengingat jadwal shift besok</h3><p>{isHR?'Pastikan pembagian shift tim untuk besok sudah sesuai.':'Berikut jadwal kerja kamu untuk besok.'}</p></div><span className="approval-total">{tomorrowSchedules.length} jadwal</span></div>
+    <div className="panel missing-attendance-panel">
+      {tomorrowSchedules.map(x=><div className="missing-attendance-row" key={x.id}><div><b>{x.person?.full_name||'Karyawan'}</b><small>{fmtDate(tomorrowKey)} · {x.note||'Jadwal kerja'}</small></div><span className="soft-tag">Shift {x.shift_code}</span></div>)}
+      {!tomorrowSchedules.length&&<div className="approval-empty">Belum ada jadwal kerja besok yang tersedia pada data periode ini. Periksa menu Jadwal Kerja untuk memastikan jadwal sudah dibuat.</div>}
+      {isHR&&<button className="panel-link" onClick={()=>setPage('schedules')}>Kelola jadwal kerja <span>→</span></button>}
+    </div>
+    <p className="team-analysis-note"><AlertCircle size={13}/> Pengingat ini membaca jadwal yang sudah tersimpan. Ini belum mengirim notifikasi otomatis ke WhatsApp atau perangkat karyawan.</p>
+  </section>
   {isHR&&<section className="missing-attendance-section">
     <div className="section-heading"><div><span className="eyebrow">PEMANTAUAN HARI INI</span><h3>Karyawan belum tercatat absensi</h3><p>Daftar karyawan yang memiliki jadwal kerja hari ini tetapi belum memiliki catatan absensi.</p></div><span className={'approval-total '+(missingPunches.length?'has-pending':'')}>{missingPunches.length} orang</span></div>
     <div className="panel missing-attendance-panel">
