@@ -17,6 +17,7 @@ const NAV = [
   ['shift-swaps','Tukar Jadwal',ArrowLeftRight],
   ['reports','Rekap Absensi',FileSpreadsheet],
   ['activity','Riwayat Aktivitas',History],
+  ['notifications','Notifikasi',Bell],
 ];
 const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const STATUS = ['1','OFF','OP','I','SD','IK','M','T','PS','C','SB','CH','CD'];
@@ -45,7 +46,7 @@ function App() {
   const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[employee,setEmployee]=useState(null);
   const [page,setPage]=useState('dashboard'),[busy,setBusy]=useState(true),[notice,setNotice]=useState(null);
   const [year,setYear]=useState(new Date().getFullYear()),[month,setMonth]=useState(new Date().getMonth()+1);
-  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]);
+  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]);
   const [search,setSearch]=useState(''),[mobileNav,setMobileNav]=useState(false);
   const [modal,setModal]=useState(''),[saving,setSaving]=useState(false),[editingEmployee,setEditingEmployee]=useState(null),[editingAttendance,setEditingAttendance]=useState(null),[reviewingLeave,setReviewingLeave]=useState(null),[reviewingSwap,setReviewingSwap]=useState(null);
   const role=profile?.role||'karyawan'; const isHR=['admin','hrd'].includes(role);
@@ -66,8 +67,11 @@ function App() {
       isHR?supabase.from('audit_logs').select('*').gte('created_at',range.start+'T00:00:00').lt('created_at',dateISO(new Date(new Date(range.end+'T00:00:00').getTime()+86400000))+'T00:00:00').order('created_at',{ascending:false}).limit(300):Promise.resolve({data:[]})
     ]);
     if(e.data)setEmployees(e.data);if(a.data)setAttendance(a.data);if(s.data)setSchedules(s.data);if(l.data)setLeaves(l.data);if(swapsResult.data)setSwapRequests(swapsResult.data);const {data:colleagues,error:colleagueError}=await supabase.rpc('get_shift_swap_colleagues');if(!colleagueError)setSwapColleagues(colleagues||[]);
+    const {data:notificationRows,error:notificationError}=await supabase.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(!notificationError)setNotifications(notificationRows||[]);
     if(isHR){const logs=logsResult.data||[];setAuditLogs(logs);const ids=[...new Set(logs.map(x=>x.actor_user_id).filter(Boolean))];if(ids.length){const {data:actors}=await supabase.from('profiles').select('user_id,full_name').in('user_id',ids);setAuditActors(Object.fromEntries((actors||[]).map(x=>[x.user_id,x.full_name])));}else setAuditActors({});}
   }
+  async function markNotificationRead(item){if(!item||item.is_read)return;const {error}=await supabase.from('notifications').update({is_read:true}).eq('id',item.id);if(error)flash('Notifikasi belum bisa ditandai dibaca: '+error.message,'error');else setNotifications(rows=>rows.map(x=>x.id===item.id?{...x,is_read:true}:x));}
+  async function markAllNotificationsRead(){const ids=notifications.filter(x=>!x.is_read).map(x=>x.id);if(!ids.length)return;const {error}=await supabase.from('notifications').update({is_read:true}).in('id',ids);if(error)flash(error.message,'error');else setNotifications(rows=>rows.map(x=>({...x,is_read:true})));}
   async function signOut(){await supabase.auth.signOut();setSession(null);}
   async function punch(action){setSaving(true);const {error}=await supabase.rpc('record_my_attendance',{p_action:action});setSaving(false);if(error)flash(error.message,'error');else{flash(action==='check_in'?'Absen masuk berhasil dicatat.':'Absen pulang berhasil dicatat.');loadData();}}
   async function saveEmployee(form,employeeId){
@@ -163,11 +167,11 @@ function App() {
   const pageTitle=NAV.find(x=>x[0]===page)?.[1]||'Dashboard';
   return <div className="app-shell">
     <aside className={'sidebar '+(mobileNav?'show':'')}><div className="side-brand"><div className="brand-mark">Y</div><div><b>TOSERBA YOLA</b><small>ATTENDANCE SYSTEM</small></div><button className="icon-btn mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
-      <div className="side-caption">MENU UTAMA</div><nav>{NAV.filter(([id])=>isHR||['dashboard','attendance','schedules','leaves'].includes(id)).map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'active':'')} onClick={()=>{setPage(id);setMobileNav(false);}}><Icon size={18}/><span>{label}</span>{id==='leaves'&&isHR&&leaves.some(x=>x.status==='pending')&&<i className="nav-dot"/>}{id==='shift-swaps'&&swapRequests.some(x=>isHR?x.status==='awaiting_hr':x.target_employee_id===employee?.id&&x.status==='pending')&&<i className="nav-dot"/>}</button>)}</nav>
+      <div className="side-caption">MENU UTAMA</div><nav>{NAV.filter(([id])=>isHR||['dashboard','attendance','schedules','leaves','notifications'].includes(id)).map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'active':'')} onClick={()=>{setPage(id);setMobileNav(false);}}><Icon size={18}/><span>{label}</span>{id==='leaves'&&isHR&&leaves.some(x=>x.status==='pending')&&<i className="nav-dot"/>}{id==='shift-swaps'&&swapRequests.some(x=>isHR?x.status==='awaiting_hr':x.target_employee_id===employee?.id&&x.status==='pending')&&<i className="nav-dot"/>}{id==='notifications'&&notifications.some(x=>!x.is_read)&&<i className="nav-dot"/>}</button>)}</nav>
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Data terlindungi<br/><b>Role-based access</b></span></div><button className="nav-link logout" onClick={signOut}><LogOut size={18}/>Keluar aplikasi</button></div>
     </aside>
     {mobileNav&&<div className="nav-backdrop" onClick={()=>setMobileNav(false)}/>}
-    <main className="main-area"><header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><div className="eyebrow">TOSERBA YOLA / {pageTitle.toUpperCase()}</div><h1>{pageTitle}</h1></div></div><div className="top-right"><div className="period-pill"><CalendarDays size={15}/><span>{fmtDate(range.start)} — {fmtDate(range.end)}</span></div><div className="user-chip"><div className="avatar">{initials(profile.full_name)}</div><div><b>{profile.full_name}</b><small>{ROLE_LABEL[role]}</small></div><ChevronDown size={14}/></div></div></header>
+    <main className="main-area"><header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><div className="eyebrow">TOSERBA YOLA / {pageTitle.toUpperCase()}</div><h1>{pageTitle}</h1></div></div><div className="top-right"><button className="icon-btn notification-bell" onClick={()=>setPage('notifications')} title="Buka notifikasi"><Bell size={18}/>{notifications.some(x=>!x.is_read)&&<i/>}</button><div className="period-pill"><CalendarDays size={15}/><span>{fmtDate(range.start)} — {fmtDate(range.end)}</span></div><div className="user-chip"><div className="avatar">{initials(profile.full_name)}</div><div><b>{profile.full_name}</b><small>{ROLE_LABEL[role]}</small></div><ChevronDown size={14}/></div></div></header>
       <section className="content">
         <div className="period-toolbar"><div><span className="eyebrow">PERIODE REKAP 25–24</span><p>Pilih bulan akhir periode untuk melihat data.</p></div><div className="period-select"><select value={month} onChange={e=>setMonth(Number(e.target.value))}>{MONTHS.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select><select value={year} onChange={e=>setYear(Number(e.target.value))}>{Array.from({length:7},(_,i)=>new Date().getFullYear()-3+i).map(y=><option key={y}>{y}</option>)}</select><button className="icon-btn" onClick={loadData} title="Muat ulang"><RefreshCw size={16}/></button></div></div>
         {page==='dashboard'&&<Dashboard profile={profile} employee={employee} employees={employees} attendance={attendance} stats={stats} range={range} isHR={isHR} punch={punch} saving={saving} openLeave={()=>setModal('leave')} setPage={setPage}/>}
@@ -178,12 +182,20 @@ function App() {
         {page==='shift-swaps'&&<ShiftSwapPage requests={swapRequests} schedules={schedules} employee={employee} isHR={isHR} saving={saving} onAdd={()=>setModal('shift-swap')} onConfirm={confirmShiftSwap} onReview={item=>setReviewingSwap(item)}/>}
         {page==='reports'&&isHR&&<ReportsPage employees={employees} attendance={attendance} schedules={schedules} leaves={leaves} range={range} year={year} month={month}/>}
         {page==='activity'&&isHR&&<ActivityPage logs={auditLogs} actors={auditActors} onRefresh={loadData}/>}
+        {page==='notifications'&&<NotificationPage items={notifications} onRead={markNotificationRead} onReadAll={markAllNotificationsRead} onRefresh={loadData}/>}
       </section>
       <footer className="app-footer"><span>© {new Date().getFullYear()} Toserba YOLA</span><span>ABSENSI DIGITAL <i/> SISTEM INTERNAL</span></footer>
     </main>
     {notice&&<div className={'toast '+notice.type}>{notice.type==='success'?<CheckCircle2 size={18}/>:<AlertCircle size={18}/>}<span>{notice.message}</span><button onClick={()=>setNotice(null)}><X size={15}/></button></div>}
     {modal&&<Modal type={modal} employees={employees} initialEmployee={editingEmployee} initialAttendance={editingAttendance} onClose={()=>{setModal('');setEditingEmployee(null);setEditingAttendance(null);}} onEmployee={saveEmployee} onAttendanceCorrection={saveAttendanceCorrection} onSchedule={saveSchedule} onBulkSchedule={saveBulkSchedule} onLeave={saveLeave} onShiftSwap={submitShiftSwap} colleagues={swapColleagues} saving={saving}/>} {reviewingLeave&&<Modal type="review-leave" employees={employees} initialLeave={reviewingLeave} onClose={()=>setReviewingLeave(null)} onReviewLeave={async(note)=>{await reviewLeave(reviewingLeave.item,reviewingLeave.status,note);setReviewingLeave(null);}} saving={saving}/>} {reviewingSwap&&<Modal type="review-shift-swap" employees={employees} initialSwap={reviewingSwap} onClose={()=>setReviewingSwap(null)} onReviewSwap={async(approve,note)=>reviewShiftSwap(reviewingSwap,approve,note)} saving={saving}/>}
   </div>;
+}
+
+function NotificationPage({items,onRead,onReadAll,onRefresh}){
+ const unread=items.filter(x=>!x.is_read).length;
+ const iconFor=x=>x.notification_type==='shift_swap_review'?'⌛':x.notification_type==='shift_swap_result'?'↔':'✉';
+ return <><div className="page-intro"><div><span className="eyebrow">PEMBERITAHUAN AKUN</span><h2>Pusat Notifikasi</h2><p>Informasi pengajuan dan keputusan tukar jadwal yang ditujukan kepada akun ini.</p></div><div className="button-row"><button className="secondary" onClick={onRefresh}><RefreshCw size={15}/> Muat ulang</button><button className="secondary" disabled={!unread} onClick={onReadAll}>Tandai semua dibaca</button></div></div>
+ <div className="panel table-panel"><div className="panel-head"><div><b>{unread} belum dibaca</b><small>{items.length} notifikasi terbaru</small></div></div><div className="notification-list">{items.map(x=><article key={x.id} className={'notification-item '+(!x.is_read?'unread':'')}><div className="notification-symbol">{iconFor(x)}</div><div className="notification-content"><div className="notification-heading"><b>{x.title}</b>{!x.is_read&&<span className="notification-unread-tag">BARU</span>}</div><p>{x.message}</p><time>{new Date(x.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</time></div>{!x.is_read&&<button className="text-button" onClick={()=>onRead(x)}>Tandai dibaca</button>}</article>)}{!items.length&&<div className="empty activity-empty">Belum ada notifikasi. Pemberitahuan baru akan muncul di sini.</div>}</div></div></>;
 }
 
 function ActivityPage({logs,actors,onRefresh}){
