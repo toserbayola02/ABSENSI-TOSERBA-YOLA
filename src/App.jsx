@@ -92,7 +92,7 @@ function App() {
   }catch(error){flash(error?.message||'Cadangan data gagal dibuat.','error');}
   finally{setBackupBusy(false);}
 }
-async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum tersedia untuk catatan ini.','error');return;}const {data,error}=await supabase.storage.from('attendance-evidence').createSignedUrl(path,60);if(error||!data?.signedUrl){flash(error?.message||'Foto tidak dapat dibuka.','error');return;}window.open(data.signedUrl,'_blank','noopener,noreferrer');}
+async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum tersedia untuk catatan ini.','error');return;}const popup=window.open('about:blank','_blank');if(!popup){flash('Izinkan pop-up browser untuk membuka bukti foto.','error');return;}const {data,error}=await supabase.storage.from('attendance-evidence').createSignedUrl(path,60);if(error||!data?.signedUrl){popup.close();flash(error?.message||'Foto tidak dapat dibuka.','error');return;}popup.location.href=data.signedUrl;}
   async function markNotificationRead(item){if(!item||item.is_read)return;const {error}=await supabase.from('notifications').update({is_read:true}).eq('id',item.id);if(error)flash('Notifikasi belum bisa ditandai dibaca: '+error.message,'error');else setNotifications(rows=>rows.map(x=>x.id===item.id?{...x,is_read:true}:x));}
   async function markAllNotificationsRead(){const ids=notifications.filter(x=>!x.is_read).map(x=>x.id);if(!ids.length)return;const {error}=await supabase.from('notifications').update({is_read:true}).in('id',ids);if(error)flash(error.message,'error');else setNotifications(rows=>rows.map(x=>({...x,is_read:true})));}
   async function signOut(){await supabase.auth.signOut();setSession(null);}
