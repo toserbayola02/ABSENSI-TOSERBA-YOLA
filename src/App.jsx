@@ -74,7 +74,7 @@ function App() {
     const pattern=form.schedule_mode==='rotating'?String(form.shift_pattern||'').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean):[form.shift_code];
     const cycleOffset=Math.max(0,Math.min(pattern.length-1,Number(form.cycle_offset)||0));
     if(!pattern.length||pattern.some(x=>!allowed.includes(x))){flash('Pola hanya boleh berisi P, S, MID, OFF, atau OPG, dipisahkan koma.','error');return;}
-    if(form.schedule_mode==='rotating'&&selectedIds.some(id=>{const p=employeePatterns[id];return p!==undefined&&String(p).split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).some(x=>!allowed.includes(x))||p!==undefined&&!String(p).split(',').map(x=>x.trim()).filter(Boolean).length;})){flash('Pola khusus karyawan hanya boleh berisi P, S, MID, OFF, atau OPG.','error');return;}
+    if(form.schedule_mode==='rotating'&&selectedIds.some(id=>{const raw=String(employeePatterns[id]??'').trim();if(!raw)return false;const parts=raw.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean);return !parts.length||parts.some(x=>!allowed.includes(x));})){flash('Pola khusus karyawan hanya boleh berisi P, S, MID, OFF, atau OPG.','error');return;}
     const rows=[];const d=new Date(form.start_date+'T00:00:00');const end=new Date(form.end_date+'T00:00:00');let cycleIndex=0;
     const employeeOffsets=form.employee_offsets||{};const employeePatterns=form.employee_patterns||{};
     while(d<=end){
