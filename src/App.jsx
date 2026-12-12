@@ -4,7 +4,7 @@ import {
   Activity, CalendarDays, ClipboardList, Clock3, Download, FileSpreadsheet, Bell,
   Fingerprint, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, ShieldCheck,
   Users, X, CheckCircle2, AlertCircle, Search, CalendarClock, UserRound,
-  BriefcaseBusiness, ChevronDown, ArrowUp, ArrowDown, Pencil, History, ArrowLeftRight
+  BriefcaseBusiness, ChevronDown, ArrowUp, ArrowDown, Pencil, History, ArrowLeftRight, Camera, MapPin
 } from 'lucide-react';
 import { supabase } from './lib/supabase.js';
 
@@ -46,7 +46,7 @@ function App() {
   const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[employee,setEmployee]=useState(null);
   const [page,setPage]=useState('dashboard'),[busy,setBusy]=useState(true),[notice,setNotice]=useState(null);
   const [year,setYear]=useState(new Date().getFullYear()),[month,setMonth]=useState(new Date().getMonth()+1);
-  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[historyAttendance,setHistoryAttendance]=useState([]),[historyLeaves,setHistoryLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]);
+  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[historyAttendance,setHistoryAttendance]=useState([]),[historyLeaves,setHistoryLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]),[geofence,setGeofence]=useState(null),[geofenceRadius,setGeofenceRadius]=useState(100),[attendanceAction,setAttendanceAction]=useState('');
   const [search,setSearch]=useState(''),[mobileNav,setMobileNav]=useState(false);
   const [modal,setModal]=useState(''),[saving,setSaving]=useState(false),[editingEmployee,setEditingEmployee]=useState(null),[editingAttendance,setEditingAttendance]=useState(null),[reviewingLeave,setReviewingLeave]=useState(null),[reviewingSwap,setReviewingSwap]=useState(null);
   const role=profile?.role||'karyawan'; const isHR=['admin','hrd'].includes(role);
@@ -71,7 +71,7 @@ function App() {
       isHR?supabase.from('audit_logs').select('*').gte('created_at',range.start+'T00:00:00').lt('created_at',dateISO(new Date(new Date(range.end+'T00:00:00').getTime()+86400000))+'T00:00:00').order('created_at',{ascending:false}).limit(300):Promise.resolve({data:[]})
     ]);
     if(e.data)setEmployees(e.data);if(a.data)setAttendance(a.data);if(s.data)setSchedules(s.data);if(l.data)setLeaves(l.data);if(historyA.data)setHistoryAttendance(historyA.data);if(historyL.data)setHistoryLeaves(historyL.data);if(swapsResult.data)setSwapRequests(swapsResult.data);const {data:colleagues,error:colleagueError}=await supabase.rpc('get_shift_swap_colleagues');if(!colleagueError)setSwapColleagues(colleagues||[]);
-    const {data:notificationRows,error:notificationError}=await supabase.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(!notificationError)setNotifications(notificationRows||[]);
+    const {data:notificationRows,error:notificationError}=await supabase.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(!notificationError)setNotifications(notificationRows||[]); const {data:geofenceRows,error:geofenceError}=await supabase.rpc('get_attendance_geofence');if(!geofenceError){const g=Array.isArray(geofenceRows)?geofenceRows[0]:geofenceRows;if(g){setGeofence(g);setGeofenceRadius(g.radius_m||100);}}
     if(isHR){const logs=logsResult.data||[];setAuditLogs(logs);const ids=[...new Set(logs.map(x=>x.actor_user_id).filter(Boolean))];if(ids.length){const {data:actors}=await supabase.from('profiles').select('user_id,full_name').in('user_id',ids);setAuditActors(Object.fromEntries((actors||[]).map(x=>[x.user_id,x.full_name])));}else setAuditActors({});}
   }
   async function markNotificationRead(item){if(!item||item.is_read)return;const {error}=await supabase.from('notifications').update({is_read:true}).eq('id',item.id);if(error)flash('Notifikasi belum bisa ditandai dibaca: '+error.message,'error');else setNotifications(rows=>rows.map(x=>x.id===item.id?{...x,is_read:true}:x));}
