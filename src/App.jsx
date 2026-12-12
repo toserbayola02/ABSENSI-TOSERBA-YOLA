@@ -276,7 +276,9 @@ async function saveGeofence(){
     if(!original?.id){flash('Catatan absensi tidak ditemukan.','error');return;}
     if(!String(form.reason||'').trim()){flash('Alasan koreksi wajib diisi.','error');return;}
     const late=Math.max(0,Number(form.late_minutes)||0),early=Math.max(0,Number(form.early_leave_minutes)||0);
-    const payload={attendance_code:form.attendance_code,check_in_at:form.check_in_at?new Date(form.check_in_at).toISOString():null,check_out_at:form.check_out_at?new Date(form.check_out_at).toISOString():null,late_minutes:late,early_leave_minutes:early,note:form.note?.trim()||null,source:'hrd',updated_by:session.user.id,updated_at:new Date().toISOString()};
+    if(form.check_in_at&&form.check_out_at&&new Date(form.check_out_at)<new Date(form.check_in_at)){flash('Jam pulang tidak boleh lebih awal dari jam masuk.','error');return;}
+    if(!STATUS.includes(form.attendance_code)){flash('Kode absensi tidak dikenal.','error');return;}
+    const payload={attendance_code:form.attendance_code,check_in_at:form.check_in_at?new Date(form.check_in_at).toISOString():null,check_out_at:form.check_out_at?new Date(form.check_out_at).toISOString():null,late_minutes:late,early_leave_minutes:early,note:form.note?.trim()||null,source:role==='admin'?'admin':'hrd',updated_by:session.user.id,updated_at:new Date().toISOString()};
     setSaving(true);
     const {data:updated,error}=await supabase.from('attendance_records').update(payload).eq('id',original.id).select('*').maybeSingle();
     if(error||!updated){setSaving(false);flash(error?.message||'Catatan tidak ditemukan atau tidak memiliki akses untuk mengubahnya.','error');return;}
@@ -288,7 +290,19 @@ async function saveGeofence(){
   async function submitShiftSwap(form){if(!employee?.id){flash('Profil karyawan belum terhubung. Hubungi Admin.','error');return;}if(!form.target_employee_id||form.target_employee_id===employee.id){flash('Pilih rekan kerja yang berbeda.','error');return;}setSaving(true);const {error}=await supabase.rpc('create_shift_swap_request',{p_target_employee_id:form.target_employee_id,p_work_date:form.work_date,p_reason:form.reason.trim()});setSaving(false);if(error)flash(error.message,'error');else{flash('Pengajuan tukar jadwal dikirim. Menunggu konfirmasi rekan kerja.');setModal('');loadData();}}
   async function confirmShiftSwap(item){setSaving(true);const {error}=await supabase.rpc('confirm_shift_swap',{p_request_id:item.id});setSaving(false);if(error)flash(error.message,'error');else{flash('Konfirmasi berhasil. Pengajuan diteruskan ke ADMIN/HRD.');loadData();}}
   async function reviewShiftSwap(item,approve,note=''){setSaving(true);const {error}=await supabase.rpc('review_shift_swap',{p_request_id:item.id,p_approve:approve,p_review_note:note||null});setSaving(false);if(error)flash(error.message,'error');else{setReviewingSwap(null);flash(approve?'Tukar jadwal disetujui. Kedua shift sudah ditukar.':'Pengajuan tukar jadwal ditolak.');loadData();}}
-  async function saveLeave(form){setSaving(true);const {error}=await supabase.from('leave_requests').insert({employee_id:employee.id,attendance_code:form.attendance_code,start_date:form.start_date,end_date:form.end_date,reason:form.reason});setSaving(false);if(error)flash(error.message,'error');else{flash('Pengajuan berhasil dikirim ke HRD.');setModal('');loadData();}}
+  async function saveLeave(form){
+    if(!employee?.id){flash('Profil karyawan belum terhubung. Hubungi ADMIN/HRD.','error');return;}
+    if(!form.start_date||!form.end_date||form.end_date<form.start_date){flash('Tanggal selesai tidak boleh sebelum tanggal mulai.','error');return;}
+    if(String(form.reason||'').trim().length<5){flash('Alasan pengajuan minimal 5 karakter.','error');return;}
+    setSaving(true);
+    const {data:overlap,error:checkError}=await supabase.from('leave_requests').select('id,start_date,end_date,status').eq('employee_id',employee.id).in('status',['pending','approved']).lte('start_date',form.end_date).gte('end_date',form.start_date).limit(1);
+    if(checkError){setSaving(false);flash('Tidak dapat memeriksa pengajuan yang sudah ada: '+checkError.message,'error');return;}
+    if(overlap?.length){setSaving(false);flash('Tanggal pengajuan bertabrakan dengan izin/cuti yang masih menunggu atau sudah disetujui.','error');return;}
+    const {data:created,error}=await supabase.from('leave_requests').insert({employee_id:employee.id,attendance_code:form.attendance_code,start_date:form.start_date,end_date:form.end_date,reason:String(form.reason).trim()}).select('*').single();
+    if(error||!created){setSaving(false);flash(error?.message||'Pengajuan gagal disimpan.','error');return;}
+    const {error:auditError}=await supabase.from('audit_logs').insert({actor_user_id:session.user.id,action:'CREATE_LEAVE_REQUEST',table_name:'leave_requests',record_id:created.id,before_data:null,after_data:created});
+    setSaving(false);flash(auditError?'Pengajuan tersimpan, tetapi riwayat aktivitas gagal dicatat.':'Pengajuan berhasil dikirim ke HRD.',auditError?'error':'success');setModal('');await loadData();
+  }
   async function reviewLeave(item,status,reviewNote=''){
     if(status==='rejected'&&!String(reviewNote||'').trim()){flash('Alasan penolakan wajib diisi.','error');return;}
     const payload={status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),review_note:String(reviewNote||'').trim()||null};
@@ -302,16 +316,36 @@ async function saveGeofence(){
     if(!file)return;setSaving(true);
     try{
       const bytes=await file.arrayBuffer();const book=XLSX.read(bytes,{type:'array',cellDates:true});
-      const sheet=book.Sheets['JADWAL SEPTEMBER-OKTOBER 2026']||book.Sheets[book.SheetNames[0]];
-      const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
-      const found=[];for(let i=4;i<rows.length;i++){const name=String(rows[i]?.[0]||'').trim();if(name){found.push({full_name:name,employee_code:'IMP-'+name.toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,''),position:String(rows[i]?.[1]||'').trim()||null,employment_type:'karyawan'});}}
-      const unique=[...new Map(found.map(x=>[x.full_name.toLowerCase(),x])).values()];
-      if(!unique.length)throw new Error('Tidak ditemukan nama karyawan pada kolom A sheet jadwal.');
-      const {error}=await supabase.from('employees').upsert(unique,{onConflict:'employee_code'}); // no employee_code supplied; fallback below if conflict target unavailable
-      if(error){const second=await supabase.from('employees').insert(unique);if(second.error)throw second.error;}
-      flash(unique.length+' nama berhasil diproses dari sheet jadwal. Periksa kemungkinan nama ganda sebelum melanjutkan.');loadData();
+      if(!book.SheetNames?.length)throw new Error('File Excel tidak memiliki sheet.');
+      const sheetName=book.SheetNames.find(n=>/jadwal|absen|karyawan/i.test(n))||book.SheetNames[0];
+      const rows=XLSX.utils.sheet_to_json(book.Sheets[sheetName],{header:1,defval:''});
+      const headerIndex=rows.slice(0,10).findIndex(row=>/nama|karyawan/i.test(String(row?.[0]||'')));
+      const startIndex=headerIndex>=0?headerIndex+1:Math.min(4,rows.length);
+      const found=[];
+      for(let i=startIndex;i<rows.length;i++){
+        const name=String(rows[i]?.[0]||'').trim();
+        if(!name||/^(nama|karyawan|no\.?|total)$/i.test(name))continue;
+        found.push({full_name:name,position:String(rows[i]?.[1]||'').trim()||null,employment_type:'karyawan',employment_status:'aktif'});
+      }
+      const normalized=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+      const existing=new Set(employees.map(x=>normalized(x.full_name)));
+      const seen=new Set();const additions=[];
+      let nextOrder=employees.reduce((m,x)=>Math.max(m,Number(x.display_order)||0),0)+1;
+      for(const row of found){
+        const key=normalized(row.full_name);
+        if(!key||existing.has(key)||seen.has(key))continue;
+        seen.add(key);additions.push({...row,display_order:nextOrder++});
+      }
+      if(!found.length)throw new Error('Tidak ditemukan nama karyawan pada kolom A sheet '+sheetName+'.');
+      if(!additions.length){flash('Tidak ada karyawan baru. Semua nama dari Excel sudah terdaftar atau duplikat.');return;}
+      const {data:inserted,error}=await supabase.from('employees').insert(additions).select('*');
+      if(error)throw error;
+      const auditRows=(inserted||[]).map(row=>({actor_user_id:session.user.id,action:'IMPORT_EMPLOYEE',table_name:'employees',record_id:row.id,before_data:null,after_data:row}));
+      const {error:auditError}=auditRows.length?await supabase.from('audit_logs').insert(auditRows):{error:null};
+      await loadData();
+      flash((inserted||[]).length+' karyawan baru berhasil diimpor tanpa menggandakan data yang sudah terdaftar.'+(auditError?' Riwayat impor gagal dicatat.':''),auditError?'error':'success');
     }catch(e){flash('Gagal membaca Excel: '+e.message,'error');}
-    setSaving(false);
+    finally{setSaving(false);}
   }
   const visibleEmployees=employees.filter(x=>(x.full_name+' '+(x.position||'')).toLowerCase().includes(search.toLowerCase()));
   const dayRows=useMemo(()=>{const map=new Map();attendance.forEach(x=>map.set(x.employee_id+'|'+x.work_date,x));return map;},[attendance]);
