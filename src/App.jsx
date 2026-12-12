@@ -68,7 +68,17 @@ function App() {
   }
   async function signOut(){await supabase.auth.signOut();setSession(null);}
   async function punch(action){setSaving(true);const {error}=await supabase.rpc('record_my_attendance',{p_action:action});setSaving(false);if(error)flash(error.message,'error');else{flash(action==='check_in'?'Absen masuk berhasil dicatat.':'Absen pulang berhasil dicatat.');loadData();}}
-  async function saveEmployee(form,employeeId){setSaving(true);const payload={full_name:form.full_name.trim(),employee_code:form.employee_code||null,position:form.position||null,employment_type:form.employment_type,employment_status:form.employment_status||'aktif',join_date:form.join_date||null,phone:form.phone||null};let result;if(employeeId){result=await supabase.from('employees').update(payload).eq('id',employeeId); }else{const nextOrder=(employees.reduce((m,x)=>Math.max(m,Number(x.display_order)||0),0)+1);result=await supabase.from('employees').insert({...payload,display_order:nextOrder});}setSaving(false);if(result.error)flash(result.error.message,'error');else{flash(employeeId?'Data karyawan berhasil diperbarui.':'Data karyawan berhasil ditambahkan.');setModal('');setEditingEmployee(null);loadData();}}
+  async function saveEmployee(form,employeeId){
+    setSaving(true);
+    const payload={full_name:form.full_name.trim(),employee_code:form.employee_code||null,position:form.position||null,employment_type:form.employment_type,employment_status:form.employment_status||'aktif',join_date:form.join_date||null,phone:form.phone||null};
+    let before=null,result;
+    if(employeeId){const old=await supabase.from('employees').select('*').eq('id',employeeId).maybeSingle();before=old.data;result=await supabase.from('employees').update(payload).eq('id',employeeId).select('*').maybeSingle();}
+    else{const nextOrder=(employees.reduce((m,x)=>Math.max(m,Number(x.display_order)||0),0)+1);result=await supabase.from('employees').insert({...payload,display_order:nextOrder}).select('*').single();}
+    if(result.error||!result.data){setSaving(false);flash(result.error?.message||'Data karyawan tidak berhasil disimpan.','error');return;}
+    const {error:auditError}=await supabase.from('audit_logs').insert({actor_user_id:session.user.id,action:employeeId?'UPDATE_EMPLOYEE':'CREATE_EMPLOYEE',table_name:'employees',record_id:result.data.id,before_data:before,after_data:result.data});
+    setSaving(false);setModal('');setEditingEmployee(null);await loadData();
+    if(auditError)flash('Data karyawan tersimpan, tetapi riwayat aktivitas gagal dicatat: '+auditError.message,'error');else flash(employeeId?'Data karyawan berhasil diperbarui.':'Data karyawan berhasil ditambahkan.');
+  }
   async function moveEmployee(employeeId,direction){const ordered=[...employees].sort((a,b)=>(Number(a.display_order)||9999)-(Number(b.display_order)||9999));const index=ordered.findIndex(x=>x.id===employeeId);const target=index+direction;if(index<0||target<0||target>=ordered.length)return;const first=ordered[index],second=ordered[target];const {error:e1}=await supabase.from('employees').update({display_order:second.display_order}).eq('id',first.id);if(e1){flash(e1.message,'error');return;}const {error:e2}=await supabase.from('employees').update({display_order:first.display_order}).eq('id',second.id);if(e2){flash(e2.message,'error');return;}flash('Urutan karyawan diperbarui.');loadData();}
   async function saveSchedule(form){setSaving(true);const {error}=await supabase.from('work_schedules').upsert({employee_id:form.employee_id,work_date:form.work_date,shift_code:form.shift_code,note:form.note||null,created_by:session.user.id},{onConflict:'employee_id,work_date'});setSaving(false);if(error)flash(error.message,'error');else{flash('Jadwal berhasil disimpan.');setModal('');loadData();}}
   async function saveBulkSchedule(form,selectedIds){
@@ -114,7 +124,13 @@ function App() {
     else flash('Koreksi absensi berhasil disimpan dan tercatat di log aktivitas.');
   }
   async function saveLeave(form){setSaving(true);const {error}=await supabase.from('leave_requests').insert({employee_id:employee.id,attendance_code:form.attendance_code,start_date:form.start_date,end_date:form.end_date,reason:form.reason});setSaving(false);if(error)flash(error.message,'error');else{flash('Pengajuan berhasil dikirim ke HRD.');setModal('');loadData();}}
-  async function reviewLeave(item,status){const {error}=await supabase.from('leave_requests').update({status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString()}).eq('id',item.id);if(error)flash(error.message,'error');else{flash('Status pengajuan diperbarui.');loadData();}}
+  async function reviewLeave(item,status){
+    const payload={status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString()};
+    const {data:updated,error}=await supabase.from('leave_requests').update(payload).eq('id',item.id).select('*').maybeSingle();
+    if(error||!updated){flash(error?.message||'Pengajuan tidak ditemukan.','error');return;}
+    const {error:auditError}=await supabase.from('audit_logs').insert({actor_user_id:session.user.id,action:'REVIEW_LEAVE',table_name:'leave_requests',record_id:item.id,before_data:item,after_data:updated});
+    await loadData();if(auditError)flash('Status pengajuan diperbarui, tetapi riwayat aktivitas gagal dicatat: '+auditError.message,'error');else flash('Status pengajuan diperbarui dan tercatat di riwayat.');
+  }
   async function importWorkbook(file){
     if(!file)return;setSaving(true);
     try{
@@ -168,7 +184,7 @@ function ActivityPage({logs,actors,onRefresh}){
   const actor=actors[x.actor_user_id]||x.actor_user_id||'Akun tidak diketahui';
   return [actor,x.action,x.table_name,x.record_id,JSON.stringify(x.after_data||{}),JSON.stringify(x.before_data||{})].join(' ').toLowerCase().includes(search.toLowerCase());
  });
- const actionLabel=x=>x.action==='CORRECT_ATTENDANCE'?'Koreksi absensi':x.action==='UPDATE'?'Perubahan data':x.action==='INSERT'?'Penambahan data':x.action==='DELETE'?'Penghapusan data':x.action;
+ const actionLabel=x=>({CORRECT_ATTENDANCE:'Koreksi absensi',UPDATE_EMPLOYEE:'Edit data karyawan',CREATE_EMPLOYEE:'Tambah karyawan',REVIEW_LEAVE:'Keputusan izin / cuti',UPDATE:'Perubahan data',INSERT:'Penambahan data',DELETE:'Penghapusan data'}[x.action]||x.action);
  return <><div className="page-intro"><div><span className="eyebrow">JEJAK PERUBAHAN DATA</span><h2>Riwayat Aktivitas</h2><p>Catatan tindakan Admin dan HRD pada periode rekap yang dipilih.</p></div><button className="secondary" onClick={onRefresh}><RefreshCw size={15}/> Muat ulang</button></div>
  <div className="panel table-panel"><div className="panel-head"><div><b>{filtered.length} aktivitas</b><small>Maksimal 300 catatan terbaru dalam periode ini</small></div><div className="search-box"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari pelaku, aksi, atau data..."/></div></div>
  <div className="activity-list">{filtered.map(x=><article className="activity-item" key={x.id}><div className="activity-icon"><History size={17}/></div><div className="activity-body"><div className="activity-top"><b>{actionLabel(x)}</b><time>{new Date(x.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</time></div><div className="activity-meta"><span>Pelaku: <b>{actors[x.actor_user_id]||'Akun tidak diketahui'}</b></span><span>Tabel: {x.table_name}</span></div>{x.after_data?.correction_reason&&<p className="activity-reason">Alasan: {x.after_data.correction_reason}</p>}<details><summary>Lihat detail sebelum & sesudah</summary><div className="activity-diff"><div><b>SEBELUM</b><pre>{JSON.stringify(x.before_data||{},null,2)}</pre></div><div><b>SESUDAH</b><pre>{JSON.stringify(x.after_data||{},null,2)}</pre></div></div></details></div></article>)}{!filtered.length&&<div className="empty activity-empty">{search?'Tidak ada aktivitas yang cocok dengan pencarian.':'Belum ada riwayat aktivitas pada periode ini.'}</div>}</div></div></>;
