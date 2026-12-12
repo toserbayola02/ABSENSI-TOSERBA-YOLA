@@ -224,6 +224,7 @@ function Dashboard({profile,employee,employees,attendance,leaves,swapRequests,st
   const teamAnalysis=(employees||[]).filter(x=>x.employment_status!=='nonaktif').map(person=>{const records=(attendance||[]).filter(x=>x.employee_id===person.id);const present=records.filter(x=>x.check_in_at||['1','T','PS'].includes(x.attendance_code)).length;const late=records.filter(x=>Number(x.late_minutes)>0);const early=records.filter(x=>Number(x.early_leave_minutes)>0);return {id:person.id,name:person.full_name,present,lateCount:late.length,lateMinutes:late.reduce((n,x)=>n+(Number(x.late_minutes)||0),0),earlyCount:early.length,earlyMinutes:early.reduce((n,x)=>n+(Number(x.early_leave_minutes)||0),0),records:records.length};});
   const attendanceLeaders=[...teamAnalysis].filter(x=>x.records>0).sort((a,b)=>b.present-a.present||a.lateMinutes-b.lateMinutes||a.name.localeCompare(b.name)).slice(0,3);
   const punctualityAlerts=[...teamAnalysis].filter(x=>x.lateCount>0||x.earlyCount>0).sort((a,b)=>b.lateMinutes-a.lateMinutes||b.earlyMinutes-a.earlyMinutes||a.name.localeCompare(b.name)).slice(0,3);
+  const repeatedLateAlerts=[...teamAnalysis].filter(x=>x.lateCount>=3).sort((a,b)=>b.lateCount-a.lateCount||b.lateMinutes-a.lateMinutes||a.name.localeCompare(b.name));
 
   const [clock,setClock]=useState(new Date());useEffect(()=>{const t=setInterval(()=>setClock(new Date()),1000);return()=>clearInterval(t);},[]);
   return <><div className="welcome-card"><div><span className="eyebrow">RUANG KERJA YOLA</span><h2>Halo, {profile.full_name.split(' ')[0]} <span>✦</span></h2><p>{isHR?'Pantau aktivitas tim dan kelola kehadiran dengan lebih mudah.':'Semangat bekerja hari ini. Jangan lupa catat kehadiranmu.'}</p><div className="welcome-meta"><span><CalendarDays size={14}/>{clock.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><span><Clock3 size={14}/>{clock.toLocaleTimeString('id-ID')}</span></div></div><div className="welcome-orb"><div className="orb-inner"><Activity size={34}/><b>YOLA</b><small>ATTENDANCE</small></div></div></div>
@@ -240,6 +241,11 @@ function Dashboard({profile,employee,employees,attendance,leaves,swapRequests,st
         {punctualityAlerts.map((x,i)=><div className="team-analysis-row alert-row" key={x.id}><span className="team-rank">{i+1}</span><b>{x.name}</b><span className="team-analysis-detail"><strong>{x.lateMinutes} <small>mnt telat</small></strong><strong>{x.earlyMinutes} <small>mnt PC</small></strong></span></div>)}
         {!punctualityAlerts.length&&<div className="approval-empty">Tidak ada keterlambatan atau pulang cepat tercatat.</div>}
       </div>
+    </div>
+    <div className="panel repeat-late-panel">
+      <div className="repeat-late-heading"><div><span className="team-analysis-icon attention"><AlertCircle size={17}/></span><div><b>Peringatan keterlambatan berulang</b><small>Minimal 3 kejadian terlambat dalam periode ini</small></div></div><span className="soft-tag">${repeatedLateAlerts.length} karyawan</span></div>
+      {repeatedLateAlerts.map(x=><div className="repeat-late-row" key={x.id}><div><b>{x.name}</b><small>{x.lateMinutes} menit total keterlambatan</small></div><strong>{x.lateCount} <small>kali</small></strong><button className="text-button" onClick={()=>setPage('reports')}>Lihat rekap</button></div>)}
+      {!repeatedLateAlerts.length&&<div className="approval-empty">Belum ada karyawan dengan 3 atau lebih kejadian terlambat pada periode ini.</div>}
     </div>
     <p className="team-analysis-note"><AlertCircle size={13}/> Ini adalah indikator jumlah catatan, bukan penilaian kinerja keseluruhan. Perhatikan jumlah jadwal kerja dan kondisi izin sebelum mengambil keputusan.</p>
   </section>}
