@@ -243,7 +243,7 @@ function Dashboard({profile,employee,employees,attendance,leaves,swapRequests,st
       </div>
     </div>
     <div className="panel repeat-late-panel">
-      <div className="repeat-late-heading"><div><span className="team-analysis-icon attention"><AlertCircle size={17}/></span><div><b>Peringatan keterlambatan berulang</b><small>Minimal 3 kejadian terlambat dalam periode ini</small></div></div><span className="soft-tag">${repeatedLateAlerts.length} karyawan</span></div>
+      <div className="repeat-late-heading"><div><span className="team-analysis-icon attention"><AlertCircle size={17}/></span><div><b>Peringatan keterlambatan berulang</b><small>Minimal 3 kejadian terlambat dalam periode ini</small></div></div><span className="soft-tag">{repeatedLateAlerts.length} karyawan</span></div>
       {repeatedLateAlerts.map(x=><div className="repeat-late-row" key={x.id}><div><b>{x.name}</b><small>{x.lateMinutes} menit total keterlambatan</small></div><strong>{x.lateCount} <small>kali</small></strong><button className="text-button" onClick={()=>setPage('reports')}>Lihat rekap</button></div>)}
       {!repeatedLateAlerts.length&&<div className="approval-empty">Belum ada karyawan dengan 3 atau lebih kejadian terlambat pada periode ini.</div>}
     </div>
