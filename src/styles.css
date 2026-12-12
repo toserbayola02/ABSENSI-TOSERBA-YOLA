@@ -52,3 +52,6 @@
 .notification-unread-tag{font-size:9px;font-weight:800;letter-spacing:.06em;color:#315d9d;background:#e7efff;padding:3px 6px;border-radius:5px}
 .notification-item>.text-button{flex:0 0 auto;white-space:nowrap}
 @media(max-width:640px){.notification-item{padding:13px 12px;gap:9px;flex-wrap:wrap}.notification-item>.text-button{margin-left:45px}.notification-symbol{width:32px;height:32px;flex-basis:32px}}
+
+.notification-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:0 0 auto}
+@media(max-width:640px){.notification-actions{margin-left:41px}}
