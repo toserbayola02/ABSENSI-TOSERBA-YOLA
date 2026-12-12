@@ -495,6 +495,10 @@ function ReportsPage({employees,attendance,schedules,leaves,historyAttendance,hi
     return {id:e.id,name:e.full_name,position:e.position||'—',lateDays:lateRecords.length,lateMinutes:lateRecords.reduce((n,x)=>n+(Number(x.late_minutes)||0),0),earlyDays:earlyRecords.length,earlyMinutes:earlyRecords.reduce((n,x)=>n+(Number(x.early_leave_minutes)||0),0)};
   });
   const totalLate=punctuality.reduce((n,x)=>n+x.lateMinutes,0),totalEarly=punctuality.reduce((n,x)=>n+x.earlyMinutes,0);
+  const completedWork=attendance.filter(x=>x.check_in_at&&x.check_out_at).map(x=>({...x,workMinutes:Math.max(0,Math.round((new Date(x.check_out_at)-new Date(x.check_in_at))/60000))}));
+  const totalWorkMinutes=completedWork.reduce((n,x)=>n+x.workMinutes,0);
+  const workByEmployee=employees.map(e=>{const items=completedWork.filter(x=>x.employee_id===e.id);const minutes=items.reduce((n,x)=>n+x.workMinutes,0);return {id:e.id,name:e.full_name,days:items.length,minutes};}).filter(x=>x.days).sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name));
+  const durationLabel=minutes=>Math.floor(minutes/60)+' jam '+String(minutes%60).padStart(2,'0')+' menit';
   const lateDays=punctuality.reduce((n,x)=>n+x.lateDays,0),earlyDays=punctuality.reduce((n,x)=>n+x.earlyDays,0);
   const ranking=[...punctuality].filter(x=>x.lateMinutes>0||x.earlyMinutes>0).sort((a,b)=>b.lateMinutes-a.lateMinutes||b.earlyMinutes-a.earlyMinutes||a.name.localeCompare(b.name));
 
@@ -541,9 +545,24 @@ function ReportsPage({employees,attendance,schedules,leaves,historyAttendance,hi
     addSheet('TERLAMBAT PULANG',punctualityRows,[26,18,16,23,20,25]);
     const evaluationRows=[['Nama Karyawan','Jabatan','Hadir','Hari Terlambat','Menit Terlambat','Hari Pulang Cepat','Menit Pulang Cepat','Izin','Sakit','Cuti','Mangkir'],...evaluations.map(x=>[x.name,x.position,x.present,x.lateDays,x.lateMinutes,x.earlyDays,x.earlyMinutes,x.permission,x.sick,x.leave,x.absent])];
     addSheet('EVALUASI BULANAN',evaluationRows,[26,18,12,17,20,20,23,12,12,12,12]);
+    const workRows=[['Nama Karyawan','Hari dengan masuk & pulang lengkap','Total durasi tercatat (menit)','Total durasi tercatat'],...workByEmployee.map(x=>[x.name,x.days,x.minutes,durationLabel(x.minutes)])];
+    addSheet('DURASI KERJA',workRows,[26,34,30,24]);
     XLSX.writeFile(wb,'Rekap-Absensi-YOLA-'+year+'-'+String(month).padStart(2,'0')+'.xlsx');
   };
   return <><div className="page-intro"><div><span className="eyebrow">LAPORAN PERIODIK</span><h2>Rekap absensi</h2><p>Format matriks harian dengan siklus tanggal 25 sampai 24.</p></div><button className="primary" onClick={exportExcel}><Download size={17}/> Unduh Excel</button></div><div className="report-summary"><div><small>PERIODE</small><b>{fmtDate(range.start)} – {fmtDate(range.end)}</b></div><div><small>KARYAWAN</small><b>{employees.length}</b></div><div><small>CATATAN ABSENSI</small><b>{attendance.length}</b></div><div><small>JADWAL TERSIMPAN</small><b>{schedules.length}</b></div></div>
+    <section className="punctuality-section">
+      <div className="section-heading"><div><span className="eyebrow">RINGKASAN JAM KERJA</span><h3>Durasi kerja tercatat</h3><p>Durasi dihitung dari selisih jam masuk dan jam pulang yang keduanya tersedia. Belum dikurangi waktu istirahat dan bukan perhitungan lembur.</p></div></div>
+      <div className="punctuality-summary">
+        <div className="panel punctuality-stat"><span className="punctuality-icon"><Clock3 size={18}/></span><small>TOTAL DURASI TERCATAT</small><b>{durationLabel(totalWorkMinutes)}</b><span>{completedWork.length} hari absensi lengkap</span></div>
+        <div className="panel punctuality-stat"><span className="punctuality-icon"><Users size={18}/></span><small>KARYAWAN DENGAN ABSENSI LENGKAP</small><b>{workByEmployee.length} <em>orang</em></b><span>Pada periode {fmtDate(range.start)} – {fmtDate(range.end)}</span></div>
+      </div>
+      <div className="panel table-panel punctuality-table"><div className="panel-head"><div><b>Durasi per karyawan</b><small>Hanya catatan yang memiliki jam masuk dan jam pulang.</small></div></div>
+        <div className="table-wrap"><table><thead><tr><th>NAMA KARYAWAN</th><th>HARI LENGKAP</th><th>TOTAL DURASI</th></tr></thead><tbody>
+          {workByEmployee.map(x=><tr key={x.id}><td><b>{x.name}</b></td><td>{x.days}</td><td><b>{durationLabel(x.minutes)}</b></td></tr>)}
+          {!workByEmployee.length&&<tr><td colSpan="3" className="empty">Belum ada catatan masuk dan pulang lengkap pada periode ini.</td></tr>}
+        </tbody></table></div>
+      </div>
+    </section>
     <section className="punctuality-section">
       <div className="section-heading"><div><span className="eyebrow">EVALUASI KEDISIPLINAN</span><h3>Keterlambatan & pulang cepat</h3><p>Perhitungan berdasarkan menit yang tercatat pada absensi periode ini.</p></div></div>
       <div className="punctuality-summary">
