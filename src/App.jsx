@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   Activity, CalendarDays, ClipboardList, Clock3, Download, FileSpreadsheet, Bell,
   Fingerprint, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, ShieldCheck,
-  Users, X, CheckCircle2, AlertCircle, Search, CalendarClock, UserRound,
+  Users, X, CheckCircle2, AlertCircle, Search, CalendarClock, UserRound, Database,
   BriefcaseBusiness, ChevronDown, ArrowUp, ArrowDown, Pencil, History, ArrowLeftRight, Camera, MapPin
 } from 'lucide-react';
 import { supabase } from './lib/supabase.js';
@@ -17,7 +17,7 @@ const NAV = [
   ['shift-swaps','Tukar Jadwal',ArrowLeftRight],
   ['reports','Rekap Absensi',FileSpreadsheet],
   ['activity','Riwayat Aktivitas',History],
-  ['notifications','Notifikasi',Bell],
+  ['notifications','Notifikasi',Bell],\n  ['backup','Cadangan Data',Database],
 ];
 const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const STATUS = ['1','OFF','OP','I','SD','IK','M','T','PS','C','SB','CH','CD'];
@@ -46,7 +46,7 @@ function App() {
   const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[employee,setEmployee]=useState(null);
   const [page,setPage]=useState('dashboard'),[busy,setBusy]=useState(true),[notice,setNotice]=useState(null);
   const [year,setYear]=useState(new Date().getFullYear()),[month,setMonth]=useState(new Date().getMonth()+1);
-  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[historyAttendance,setHistoryAttendance]=useState([]),[historyLeaves,setHistoryLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]),[geofence,setGeofence]=useState(null),[geofenceRadius,setGeofenceRadius]=useState(100),[attendanceAction,setAttendanceAction]=useState('');
+  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[historyAttendance,setHistoryAttendance]=useState([]),[historyLeaves,setHistoryLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]),[geofence,setGeofence]=useState(null),[geofenceRadius,setGeofenceRadius]=useState(100),[attendanceAction,setAttendanceAction]=useState(''),[backupBusy,setBackupBusy]=useState(false);
   const [search,setSearch]=useState(''),[mobileNav,setMobileNav]=useState(false);
   const [modal,setModal]=useState(''),[saving,setSaving]=useState(false),[editingEmployee,setEditingEmployee]=useState(null),[editingAttendance,setEditingAttendance]=useState(null),[reviewingLeave,setReviewingLeave]=useState(null),[reviewingSwap,setReviewingSwap]=useState(null);
   const role=profile?.role||'karyawan'; const isHR=['admin','hrd'].includes(role);
@@ -74,7 +74,25 @@ function App() {
     const {data:notificationRows,error:notificationError}=await supabase.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(!notificationError)setNotifications(notificationRows||[]); const {data:geofenceRows,error:geofenceError}=await supabase.rpc('get_attendance_geofence');if(!geofenceError){const g=Array.isArray(geofenceRows)?geofenceRows[0]:geofenceRows;if(g){setGeofence(g);setGeofenceRadius(g.radius_m||100);}}
     if(isHR){const logs=logsResult.data||[];setAuditLogs(logs);const ids=[...new Set(logs.map(x=>x.actor_user_id).filter(Boolean))];if(ids.length){const {data:actors}=await supabase.from('profiles').select('user_id,full_name').in('user_id',ids);setAuditActors(Object.fromEntries((actors||[]).map(x=>[x.user_id,x.full_name])));}else setAuditActors({});}
   }
-  async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum tersedia untuk catatan ini.','error');return;}const {data,error}=await supabase.storage.from('attendance-evidence').createSignedUrl(path,60);if(error||!data?.signedUrl){flash(error?.message||'Foto tidak dapat dibuka.','error');return;}window.open(data.signedUrl,'_blank','noopener,noreferrer');}
+  async function exportSystemBackup(){
+  if(role!=='admin'){flash('Cadangan data hanya dapat dibuat oleh ADMIN.','error');return;}
+  const tables=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+  setBackupBusy(true);
+  try{
+    const data={};
+    for(const table of tables){
+      const rows=[];let offset=0;
+      while(true){const {data:batch,error}=await supabase.from(table).select('*').range(offset,offset+999);if(error)throw new Error(table+': '+error.message);rows.push(...(batch||[]));if(!batch||batch.length<1000)break;offset+=1000;}
+      data[table]=rows;
+    }
+    const backup={application:'Absensi Digital Toserba YOLA',format_version:1,created_at:new Date().toISOString(),note:'Cadangan data tabel aplikasi. File foto absensi berada di private storage dan tidak disertakan dalam JSON ini.',tables:data};
+    const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Backup-Absensi-YOLA-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    flash('Cadangan data berhasil dibuat. Simpan file di tempat aman.');
+  }catch(error){flash(error?.message||'Cadangan data gagal dibuat.','error');}
+  finally{setBackupBusy(false);}
+}
+async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum tersedia untuk catatan ini.','error');return;}const {data,error}=await supabase.storage.from('attendance-evidence').createSignedUrl(path,60);if(error||!data?.signedUrl){flash(error?.message||'Foto tidak dapat dibuka.','error');return;}window.open(data.signedUrl,'_blank','noopener,noreferrer');}
   async function markNotificationRead(item){if(!item||item.is_read)return;const {error}=await supabase.from('notifications').update({is_read:true}).eq('id',item.id);if(error)flash('Notifikasi belum bisa ditandai dibaca: '+error.message,'error');else setNotifications(rows=>rows.map(x=>x.id===item.id?{...x,is_read:true}:x));}
   async function markAllNotificationsRead(){const ids=notifications.filter(x=>!x.is_read).map(x=>x.id);if(!ids.length)return;const {error}=await supabase.from('notifications').update({is_read:true}).in('id',ids);if(error)flash(error.message,'error');else setNotifications(rows=>rows.map(x=>({...x,is_read:true})));}
   async function signOut(){await supabase.auth.signOut();setSession(null);}
@@ -212,7 +230,7 @@ async function saveGeofence(){
   const pageTitle=NAV.find(x=>x[0]===page)?.[1]||'Dashboard';
   return <div className="app-shell">
     <aside className={'sidebar '+(mobileNav?'show':'')}><div className="side-brand"><div className="brand-mark">Y</div><div><b>TOSERBA YOLA</b><small>ATTENDANCE SYSTEM</small></div><button className="icon-btn mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
-      <div className="side-caption">MENU UTAMA</div><nav>{NAV.filter(([id])=>isHR||['dashboard','attendance','schedules','leaves','notifications'].includes(id)).map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'active':'')} onClick={()=>{setPage(id);setMobileNav(false);}}><Icon size={18}/><span>{label}</span>{id==='leaves'&&isHR&&leaves.some(x=>x.status==='pending')&&<i className="nav-dot"/>}{id==='shift-swaps'&&swapRequests.some(x=>isHR?x.status==='awaiting_hr':x.target_employee_id===employee?.id&&x.status==='pending')&&<i className="nav-dot"/>}{id==='notifications'&&notifications.some(x=>!x.is_read)&&<i className="nav-dot"/>}</button>)}</nav>
+      <div className="side-caption">MENU UTAMA</div><nav>{NAV.filter(([id])=>(isHR||['dashboard','attendance','schedules','leaves','notifications'].includes(id))&&(id!=='backup'||role==='admin')).map(([id,label,Icon])=><button key={id} className={'nav-link '+(page===id?'active':'')} onClick={()=>{setPage(id);setMobileNav(false);}}><Icon size={18}/><span>{label}</span>{id==='leaves'&&isHR&&leaves.some(x=>x.status==='pending')&&<i className="nav-dot"/>}{id==='shift-swaps'&&swapRequests.some(x=>isHR?x.status==='awaiting_hr':x.target_employee_id===employee?.id&&x.status==='pending')&&<i className="nav-dot"/>}{id==='notifications'&&notifications.some(x=>!x.is_read)&&<i className="nav-dot"/>}</button>)}</nav>
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Data terlindungi<br/><b>Role-based access</b></span></div><button className="nav-link logout" onClick={signOut}><LogOut size={18}/>Keluar aplikasi</button></div>
     </aside>
     {mobileNav&&<div className="nav-backdrop" onClick={()=>setMobileNav(false)}/>}
@@ -227,6 +245,7 @@ async function saveGeofence(){
         {page==='shift-swaps'&&<ShiftSwapPage requests={swapRequests} schedules={schedules} employee={employee} isHR={isHR} saving={saving} onAdd={()=>setModal('shift-swap')} onConfirm={confirmShiftSwap} onReview={item=>setReviewingSwap(item)}/>}
         {page==='reports'&&isHR&&<ReportsPage employees={employees} attendance={attendance} schedules={schedules} leaves={leaves} historyAttendance={historyAttendance} historyLeaves={historyLeaves} range={range} year={year} month={month}/>}
         {page==='activity'&&isHR&&<ActivityPage logs={auditLogs} actors={auditActors} onRefresh={loadData}/>}
+        {page==='backup'&&role==='admin'&&<BackupPage onBackup={exportSystemBackup} busy={backupBusy}/>}
         {page==='notifications'&&<NotificationPage items={notifications} onRead={markNotificationRead} onReadAll={markAllNotificationsRead} onRefresh={loadData} onNavigate={setPage}/>}
       </section>
       <footer className="app-footer"><span>© {new Date().getFullYear()} Toserba YOLA</span><span>ABSENSI DIGITAL <i/> SISTEM INTERNAL</span></footer>
@@ -236,6 +255,12 @@ async function saveGeofence(){
   </div>;
 }
 
+function BackupPage({onBackup,busy}){
+  return <><div className="page-intro"><div><span className="eyebrow">PERLINDUNGAN DATA</span><h2>Cadangan data</h2><p>Buat salinan data aplikasi secara berkala dan simpan di lokasi yang aman.</p></div></div>
+    <div className="panel backup-panel"><div className="backup-symbol"><Database size={24}/></div><div className="backup-content"><b>Cadangan seluruh data aplikasi</b><p>Mencakup data karyawan, profil akses, absensi, jadwal, izin/cuti, tukar jadwal, notifikasi, riwayat aktivitas, dan pengaturan lokasi.</p><button className="primary" disabled={busy} onClick={onBackup}><Download size={16}/>{busy?'Menyiapkan cadangan...':'Unduh cadangan JSON'}</button></div></div>
+    <div className="table-note"><AlertCircle size={14}/> Hanya ADMIN yang dapat membuat cadangan. File berisi data internal dan harus disimpan secara rahasia. Foto absensi tersimpan terpisah di private storage dan belum termasuk dalam file JSON. Fitur pemulihan dari file cadangan akan dibuat setelah proses validasi dan pengujian agar data tidak tertimpa secara tidak sengaja.</div>
+  </>;
+}
 function NotificationPage({items,onRead,onReadAll,onRefresh,onNavigate}){
  const unread=items.filter(x=>!x.is_read).length;
  const iconFor=x=>x.notification_type==='shift_swap_review'?'⌛':x.notification_type==='shift_swap_result'?'↔':x.notification_type==='leave_review'?'▣':x.notification_type==='leave_result'?'✓':'✉';
