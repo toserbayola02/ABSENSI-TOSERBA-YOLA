@@ -77,7 +77,47 @@ function App() {
   async function markNotificationRead(item){if(!item||item.is_read)return;const {error}=await supabase.from('notifications').update({is_read:true}).eq('id',item.id);if(error)flash('Notifikasi belum bisa ditandai dibaca: '+error.message,'error');else setNotifications(rows=>rows.map(x=>x.id===item.id?{...x,is_read:true}:x));}
   async function markAllNotificationsRead(){const ids=notifications.filter(x=>!x.is_read).map(x=>x.id);if(!ids.length)return;const {error}=await supabase.from('notifications').update({is_read:true}).in('id',ids);if(error)flash(error.message,'error');else setNotifications(rows=>rows.map(x=>({...x,is_read:true})));}
   async function signOut(){await supabase.auth.signOut();setSession(null);}
-  async function punch(action){setSaving(true);const {error}=await supabase.rpc('record_my_attendance',{p_action:action});setSaving(false);if(error)flash(error.message,'error');else{flash(action==='check_in'?'Absen masuk berhasil dicatat.':'Absen pulang berhasil dicatat.');loadData();}}
+  async function punch(action,file){
+  if(!file){flash('Foto bukti absensi wajib dipilih.','error');return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>6*1024*1024){flash('Foto harus JPG, PNG, atau WEBP dengan ukuran maksimal 6 MB.','error');return;}
+  if(!navigator.geolocation){flash('Browser tidak mendukung GPS.','error');return;}
+  setSaving(true);
+  try{
+    const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+    const latitude=position.coords.latitude,longitude=position.coords.longitude;
+    if(!geofence?.is_configured)throw new Error('Lokasi toko belum diatur ADMIN/HRD.');
+    const rad=v=>v*Math.PI/180,dLat=rad(latitude-geofence.latitude),dLon=rad(longitude-geofence.longitude);
+    const a=Math.sin(dLat/2)**2+Math.cos(rad(geofence.latitude))*Math.cos(rad(latitude))*Math.sin(dLon/2)**2;
+    const distance=6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    if(distance>geofence.radius_m)throw new Error('Anda berada di luar area toko (sekitar '+Math.round(distance)+' meter). Batas '+geofence.radius_m+' meter.');
+    const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+    const path=session.user.id+'/'+employee.id+'/'+today()+'/'+action+'-'+Date.now()+'.'+ext;
+    const {error:uploadError}=await supabase.storage.from('attendance-evidence').upload(path,file,{contentType:file.type,upsert:false});
+    if(uploadError)throw uploadError;
+    const {error}=await supabase.rpc('record_my_attendance',{p_action:action,p_latitude:latitude,p_longitude:longitude,p_photo_path:path});
+    if(error)throw error;
+    flash(action==='check_in'?'Absen masuk berhasil, foto dan lokasi tersimpan.':'Absen pulang berhasil, foto dan lokasi tersimpan.');
+    setModal('');setAttendanceAction('');await loadData();
+  }catch(error){
+    const message=error?.code===1?'Izin lokasi ditolak. Aktifkan akses lokasi browser lalu coba lagi.':error?.code===2?'Lokasi GPS belum tersedia. Coba aktifkan GPS dan ulangi.':error?.code===3?'Pengambilan lokasi terlalu lama. Coba lagi.':error?.message||'Absensi gagal diproses.';
+    flash(message,'error');
+  }finally{setSaving(false);}
+}
+async function saveGeofence(){
+  if(!navigator.geolocation){flash('Browser tidak mendukung GPS.','error');return;}
+  setSaving(true);
+  try{
+    const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+    const {data,error}=await supabase.rpc('set_attendance_geofence',{p_latitude:position.coords.latitude,p_longitude:position.coords.longitude,p_radius_m:Number(geofenceRadius)||100});
+    if(error)throw error;
+    const saved=Array.isArray(data)?data[0]:data;
+    if(saved)setGeofence(saved);else{const {data:rows}=await supabase.rpc('get_attendance_geofence');setGeofence(Array.isArray(rows)?rows[0]:rows);}
+    flash('Titik lokasi toko tersimpan dengan radius '+(Number(geofenceRadius)||100)+' meter.');
+  }catch(error){
+    const message=error?.code===1?'Izin lokasi ditolak. Aktifkan akses lokasi browser.':error?.code===2?'GPS belum tersedia. Coba lagi di area toko.':error?.code===3?'Pengambilan lokasi terlalu lama. Coba lagi.':error?.message||'Titik lokasi gagal disimpan.';
+    flash(message,'error');
+  }finally{setSaving(false);}
+}
   async function saveEmployee(form,employeeId){
     setSaving(true);
     const payload={full_name:form.full_name.trim(),employee_code:form.employee_code||null,position:form.position||null,employment_type:form.employment_type,employment_status:form.employment_status||'aktif',join_date:form.join_date||null,phone:form.phone||null};
