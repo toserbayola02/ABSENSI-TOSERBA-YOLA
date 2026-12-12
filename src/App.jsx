@@ -47,7 +47,7 @@ function App() {
   const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[employee,setEmployee]=useState(null);
   const [page,setPage]=useState('dashboard'),[busy,setBusy]=useState(true),[notice,setNotice]=useState(null);
   const [year,setYear]=useState(new Date().getFullYear()),[month,setMonth]=useState(new Date().getMonth()+1);
-  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[historyAttendance,setHistoryAttendance]=useState([]),[historyLeaves,setHistoryLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]),[geofence,setGeofence]=useState(null),[geofenceRadius,setGeofenceRadius]=useState(100),[attendanceAction,setAttendanceAction]=useState(''),[backupBusy,setBackupBusy]=useState(false),[backupPreview,setBackupPreview]=useState(null);
+  const [employees,setEmployees]=useState([]),[attendance,setAttendance]=useState([]),[schedules,setSchedules]=useState([]),[leaves,setLeaves]=useState([]),[historyAttendance,setHistoryAttendance]=useState([]),[historyLeaves,setHistoryLeaves]=useState([]),[auditLogs,setAuditLogs]=useState([]),[auditActors,setAuditActors]=useState({}),[swapRequests,setSwapRequests]=useState([]),[swapColleagues,setSwapColleagues]=useState([]),[notifications,setNotifications]=useState([]),[geofence,setGeofence]=useState(null),[geofenceRadius,setGeofenceRadius]=useState(100),[attendanceAction,setAttendanceAction]=useState(''),[backupBusy,setBackupBusy]=useState(false),[backupPreview,setBackupPreview]=useState(null),[backupComparison,setBackupComparison]=useState(null);
   const [search,setSearch]=useState(''),[mobileNav,setMobileNav]=useState(false);
   const [modal,setModal]=useState(''),[saving,setSaving]=useState(false),[editingEmployee,setEditingEmployee]=useState(null),[editingAttendance,setEditingAttendance]=useState(null),[reviewingLeave,setReviewingLeave]=useState(null),[reviewingSwap,setReviewingSwap]=useState(null);
   const role=profile?.role||'karyawan'; const isHR=['admin','hrd'].includes(role);
@@ -129,6 +129,34 @@ async function validateSystemBackup(file){
     setBackupPreview({fileName:file.name,createdAt:parsed.created_at,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),integrity:'valid'});
     flash('File cadangan valid. Ini baru pemeriksaan, belum memulihkan data.');
   }catch(error){flash(error?.message||'File cadangan tidak dapat divalidasi.','error');}
+  finally{setBackupBusy(false);}
+}
+async function compareSystemBackup(file){
+  if(role!=='admin'){flash('Analisis cadangan hanya dapat dilakukan ADMIN.','error');return;}
+  setBackupBusy(true);setBackupComparison(null);
+  try{
+    if(!file||file.size>100*1024*1024)throw new Error('Pilih file JSON maksimal 100 MB.');
+    const parsed=JSON.parse(await file.text());
+    const expected=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
+    if(parsed?.application!=='Absensi Digital Toserba YOLA'||parsed?.format_version!==1||!parsed.tables||expected.some(t=>!Array.isArray(parsed.tables[t]))||Object.keys(parsed.tables).some(t=>!expected.includes(t)))throw new Error('Struktur cadangan tidak sesuai.');
+    if(parsed?.integrity?.algorithm!=='SHA-256'||typeof parsed.integrity.value!=='string')throw new Error('Tanda integritas tidak tersedia. Buat cadangan baru.');
+    const core={application:parsed.application,format_version:parsed.format_version,created_at:parsed.created_at,note:parsed.note,tables:parsed.tables};
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(core)));
+    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    if(hash!==parsed.integrity.value)throw new Error('Integritas file gagal. Analisis dibatalkan.');
+    const keys={employees:'id',profiles:'user_id',attendance_records:'id',work_schedules:'id',leave_requests:'id',shift_swap_requests:'id',notifications:'id',audit_logs:'id',attendance_geofence:'id'};
+    const summary={};
+    for(const table of expected){
+      const current=[];let offset=0;
+      while(true){const {data,error}=await supabase.from(table).select('*').range(offset,offset+999);if(error)throw new Error('Tidak dapat membaca '+table+': '+error.message);current.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;}
+      const key=keys[table],currentMap=new Map(current.map(row=>[String(row[key]),row]));
+      let added=0,changed=0,same=0;
+      for(const row of parsed.tables[table]){const id=String(row?.[key]??'');if(!currentMap.has(id)){added++;continue;}const existing=currentMap.get(id);currentMap.delete(id);if(JSON.stringify(row)!==JSON.stringify(existing))changed++;else same++;}
+      summary[table]={backup:parsed.tables[table].length,current:current.length,newRows:added,changedRows:changed,sameRows:same,onlyInCurrent:currentMap.size};
+    }
+    setBackupComparison({fileName:file.name,createdAt:parsed.created_at,tables:summary,generatedAt:new Date().toISOString()});
+    flash('Analisis selesai. Tidak ada data yang diubah.');
+  }catch(error){flash(error?.message||'Analisis cadangan gagal.','error');}
   finally{setBackupBusy(false);}
 }
 async function viewAttendanceEvidence(path){if(!path){flash('Bukti foto belum tersedia untuk catatan ini.','error');return;}const popup=window.open('about:blank','_blank');if(!popup){flash('Izinkan pop-up browser untuk membuka bukti foto.','error');return;}const {data,error}=await supabase.storage.from('attendance-evidence').createSignedUrl(path,60);if(error||!data?.signedUrl){popup.close();flash(error?.message||'Foto tidak dapat dibuka.','error');return;}popup.location.href=data.signedUrl;}
@@ -284,7 +312,7 @@ async function saveGeofence(){
         {page==='shift-swaps'&&<ShiftSwapPage requests={swapRequests} schedules={schedules} employee={employee} isHR={isHR} saving={saving} onAdd={()=>setModal('shift-swap')} onConfirm={confirmShiftSwap} onReview={item=>setReviewingSwap(item)}/>}
         {page==='reports'&&isHR&&<ReportsPage employees={employees} attendance={attendance} schedules={schedules} leaves={leaves} historyAttendance={historyAttendance} historyLeaves={historyLeaves} range={range} year={year} month={month}/>}
         {page==='activity'&&isHR&&<ActivityPage logs={auditLogs} actors={auditActors} onRefresh={loadData}/>}
-        {page==='backup'&&role==='admin'&&<BackupPage onBackup={exportSystemBackup} onValidate={validateSystemBackup} preview={backupPreview} busy={backupBusy}/>}
+        {page==='backup'&&role==='admin'&&<BackupPage onBackup={exportSystemBackup} onValidate={validateSystemBackup} onCompare={compareSystemBackup} preview={backupPreview} comparison={backupComparison} busy={backupBusy}/>}
         {page==='notifications'&&<NotificationPage items={notifications} onRead={markNotificationRead} onReadAll={markAllNotificationsRead} onRefresh={loadData} onNavigate={setPage}/>}
       </section>
       <footer className="app-footer"><span>© {new Date().getFullYear()} Toserba YOLA</span><span>ABSENSI DIGITAL <i/> SISTEM INTERNAL</span></footer>
@@ -294,12 +322,13 @@ async function saveGeofence(){
   </div>;
 }
 
-function BackupPage({onBackup,onValidate,preview,busy}){
+function BackupPage({onBackup,onValidate,onCompare,preview,comparison,busy}){
   const [file,setFile]=useState(null);
   return <><div className="page-intro"><div><span className="eyebrow">PERLINDUNGAN DATA</span><h2>Cadangan data</h2><p>Buat salinan data aplikasi secara berkala dan periksa file sebelum proses pemulihan.</p></div></div>
     <div className="panel backup-panel"><div className="backup-symbol"><Database size={24}/></div><div className="backup-content"><b>Cadangan seluruh data aplikasi</b><p>Mencakup data karyawan, profil akses, absensi, jadwal, izin/cuti, tukar jadwal, notifikasi, riwayat aktivitas, dan pengaturan lokasi.</p><button className="primary" disabled={busy} onClick={onBackup}><Download size={16}/>{busy?'Menyiapkan cadangan...':'Unduh cadangan JSON'}</button></div></div>
-    <div className="panel backup-panel"><div className="backup-symbol"><ShieldCheck size={24}/></div><div className="backup-content"><b>Periksa file cadangan</b><p>Pilih file JSON untuk memeriksa struktur, jumlah data, dan tanda integritas SHA-256 sebelum pemulihan.</p><input type="file" accept=".json,application/json" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]||null);}}/><button className="secondary" disabled={busy||!file} onClick={()=>onValidate(file)}>{busy?'Memeriksa file...':'Validasi file cadangan'}</button>
+    <div className="panel backup-panel"><div className="backup-symbol"><ShieldCheck size={24}/></div><div className="backup-content"><b>Periksa file cadangan</b><p>Pilih file JSON untuk memeriksa struktur, jumlah data, dan tanda integritas SHA-256 sebelum pemulihan.</p><input type="file" accept=".json,application/json" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]||null);}}/><div className="button-row"><button className="secondary" disabled={busy||!file} onClick={()=>onValidate(file)}>{busy?'Memeriksa file...':'Validasi file cadangan'}</button><button className="secondary" disabled={busy||!file} onClick={()=>onCompare(file)}>{busy?'Menganalisis...':'Bandingkan dengan data aktif'}</button></div>
     {preview&&<div className="backup-preview"><b>File valid: {preview.fileName}</b><small>Dibuat: {preview.createdAt?new Date(preview.createdAt).toLocaleString('id-ID'):'Tidak diketahui'}</small><b>Total baris data: {preview.total.toLocaleString('id-ID')}</b><div className="backup-counts">{Object.entries(preview.counts).map(([name,count])=><span key={name}>{name}: <b>{count.toLocaleString('id-ID')}</b></span>)}</div><small>Integritas SHA-256 cocok. Belum ada data yang diubah atau dipulihkan.</small></div>}</div></div>
+    {comparison&&<div className="panel backup-preview"><b>Hasil perbandingan: {comparison.fileName}</b><small>Analisis: {new Date(comparison.generatedAt).toLocaleString('id-ID')}</small><div className="backup-counts">{Object.entries(comparison.tables).map(([name,v])=><span key={name}><b>{name}</b> · Cadangan {v.backup.toLocaleString('id-ID')} / Aktif {v.current.toLocaleString('id-ID')}<br/>Baru {v.newRows.toLocaleString('id-ID')} · Berbeda {v.changedRows.toLocaleString('id-ID')} · Sama {v.sameRows.toLocaleString('id-ID')} · Hanya di aktif {v.onlyInCurrent.toLocaleString('id-ID')}</span>)}</div><small>Ini hanya analisis perbandingan. Belum ada data yang diubah atau dihapus.</small></div>}
     <div className="table-note"><AlertCircle size={14}/> Hanya ADMIN yang dapat membuat dan memeriksa cadangan. File berisi data internal dan harus disimpan secara rahasia. Foto absensi tersimpan terpisah di private storage dan belum termasuk JSON. Pemulihan data belum diaktifkan karena profil akun terkait autentikasi dan relasi antar tabel perlu perlindungan khusus agar tidak merusak data aktif.</div>
   </>;
 }
