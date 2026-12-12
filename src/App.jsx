@@ -183,7 +183,7 @@ function App() {
         {page==='shift-swaps'&&<ShiftSwapPage requests={swapRequests} schedules={schedules} employee={employee} isHR={isHR} saving={saving} onAdd={()=>setModal('shift-swap')} onConfirm={confirmShiftSwap} onReview={item=>setReviewingSwap(item)}/>}
         {page==='reports'&&isHR&&<ReportsPage employees={employees} attendance={attendance} schedules={schedules} leaves={leaves} range={range} year={year} month={month}/>}
         {page==='activity'&&isHR&&<ActivityPage logs={auditLogs} actors={auditActors} onRefresh={loadData}/>}
-        {page==='notifications'&&<NotificationPage items={notifications} onRead={markNotificationRead} onReadAll={markAllNotificationsRead} onRefresh={loadData}/>}
+        {page==='notifications'&&<NotificationPage items={notifications} onRead={markNotificationRead} onReadAll={markAllNotificationsRead} onRefresh={loadData} onNavigate={setPage}/>}
       </section>
       <footer className="app-footer"><span>© {new Date().getFullYear()} Toserba YOLA</span><span>ABSENSI DIGITAL <i/> SISTEM INTERNAL</span></footer>
     </main>
@@ -192,11 +192,12 @@ function App() {
   </div>;
 }
 
-function NotificationPage({items,onRead,onReadAll,onRefresh}){
+function NotificationPage({items,onRead,onReadAll,onRefresh,onNavigate}){
  const unread=items.filter(x=>!x.is_read).length;
- const iconFor=x=>x.notification_type==='shift_swap_review'?'⌛':x.notification_type==='shift_swap_result'?'↔':'✉';
+ const iconFor=x=>x.notification_type==='shift_swap_review'?'⌛':x.notification_type==='shift_swap_result'?'↔':x.notification_type==='leave_review'?'▣':x.notification_type==='leave_result'?'✓':'✉';
+ const destination=x=>x.related_table==='leave_requests'?'leaves':x.related_table==='shift_swap_requests'?'shift-swaps':null;
  return <><div className="page-intro"><div><span className="eyebrow">PEMBERITAHUAN AKUN</span><h2>Pusat Notifikasi</h2><p>Informasi pengajuan dan keputusan tukar jadwal yang ditujukan kepada akun ini.</p></div><div className="button-row"><button className="secondary" onClick={onRefresh}><RefreshCw size={15}/> Muat ulang</button><button className="secondary" disabled={!unread} onClick={onReadAll}>Tandai semua dibaca</button></div></div>
- <div className="panel table-panel"><div className="panel-head"><div><b>{unread} belum dibaca</b><small>{items.length} notifikasi terbaru</small></div></div><div className="notification-list">{items.map(x=><article key={x.id} className={'notification-item '+(!x.is_read?'unread':'')}><div className="notification-symbol">{iconFor(x)}</div><div className="notification-content"><div className="notification-heading"><b>{x.title}</b>{!x.is_read&&<span className="notification-unread-tag">BARU</span>}</div><p>{x.message}</p><time>{new Date(x.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</time></div>{!x.is_read&&<button className="text-button" onClick={()=>onRead(x)}>Tandai dibaca</button>}</article>)}{!items.length&&<div className="empty activity-empty">Belum ada notifikasi. Pemberitahuan baru akan muncul di sini.</div>}</div></div></>;
+ <div className="panel table-panel"><div className="panel-head"><div><b>{unread} belum dibaca</b><small>{items.length} notifikasi terbaru</small></div></div><div className="notification-list">{items.map(x=><article key={x.id} className={'notification-item '+(!x.is_read?'unread':'')}><div className="notification-symbol">{iconFor(x)}</div><div className="notification-content"><div className="notification-heading"><b>{x.title}</b>{!x.is_read&&<span className="notification-unread-tag">BARU</span>}</div><p>{x.message}</p><time>{new Date(x.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</time></div>{<div className="notification-actions">{destination(x)&&<button className="text-button" onClick={()=>{onNavigate(destination(x));onRead(x);}}>{x.related_table==='leave_requests'?'Lihat pengajuan':'Lihat tukar jadwal'}</button>}{!x.is_read&&<button className="text-button" onClick={()=>onRead(x)}>Tandai dibaca</button>}</div>}</article>)}{!items.length&&<div className="empty activity-empty">Belum ada notifikasi. Pemberitahuan baru akan muncul di sini.</div>}</div></div></>;
 }
 
 function ActivityPage({logs,actors,onRefresh}){
