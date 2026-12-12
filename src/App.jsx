@@ -63,7 +63,7 @@ function App() {
       isHR?supabase.from('employees').select('*').order('display_order',{ascending:true}).order('full_name'):supabase.from('employees').select('*').eq('id',own),
       supabase.from('attendance_records').select('*,employees(full_name,position,employment_type,display_order)').gte('work_date',range.start).lte('work_date',range.end).order('work_date'),
       supabase.from('work_schedules').select('*,employees(full_name,display_order)').gte('work_date',range.start).lte('work_date',range.end).order('work_date'),
-      supabase.from('leave_requests').select('*,employees(full_name,display_order)').gte('end_date',range.start).lte('start_date',range.end).order('start_date'),
+      supabase.from('leave_requests').select('*,employees(full_name,display_order)').or(`status.eq.pending,and(end_date.gte.${range.start},start_date.lte.${range.end})`).order('start_date'),
       supabase.from('shift_swap_requests').select('*,requester:employees!shift_swap_requests_requester_employee_id_fkey(full_name),target:employees!shift_swap_requests_target_employee_id_fkey(full_name)').order('created_at',{ascending:false}).limit(300),
       isHR?supabase.from('audit_logs').select('*').gte('created_at',range.start+'T00:00:00').lt('created_at',dateISO(new Date(new Date(range.end+'T00:00:00').getTime()+86400000))+'T00:00:00').order('created_at',{ascending:false}).limit(300):Promise.resolve({data:[]})
     ]);
