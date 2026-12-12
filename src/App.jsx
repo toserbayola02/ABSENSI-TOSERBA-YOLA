@@ -279,7 +279,7 @@ function ReportsPage({employees,attendance,schedules,leaves,range,year,month}){
       matrix.push([i+1,e.full_name,e.position||'',...codes,rec.filter(x=>x.attendance_code==='1'||x.check_in_at).length,...counts]);
     });
     const attendanceRows=[['Tanggal','Nama Karyawan','Kode','Jam Masuk','Jam Pulang','Terlambat (menit)','Pulang Cepat (menit)','Catatan']];
-    [...attendance].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999)).forEach(x=>attendanceRows.push([x.work_date,x.employees?.full_name||'—',x.attendance_code||'',x.check_in_at?new Date(x.check_in_at).toLocaleTimeString('id-ID'):'',x.check_out_at?new Date(x.check_out_at).toLocaleTimeString('id-ID'):'',x.late_minutes||0,x.early_leave_minutes||0,x.note||']));
+    [...attendance].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999)).forEach(x=>attendanceRows.push([x.work_date,x.employees?.full_name||'—',x.attendance_code||'',x.check_in_at?new Date(x.check_in_at).toLocaleTimeString('id-ID'):'',x.check_out_at?new Date(x.check_out_at).toLocaleTimeString('id-ID'):'',x.late_minutes||0,x.early_leave_minutes||0,x.note||'']));
     const scheduleRows=[['Tanggal','Nama Karyawan','Kode Shift','Catatan']];
     [...schedules].sort((a,b)=>a.work_date.localeCompare(b.work_date)||(Number(a.employees?.display_order)||9999)-(Number(b.employees?.display_order)||9999)).forEach(x=>scheduleRows.push([x.work_date,x.employees?.full_name||'—',x.shift_code,x.note||'']));
     const leaveRows=[['Nama Karyawan','Jenis','Tanggal Mulai','Tanggal Selesai','Alasan','Status']];
