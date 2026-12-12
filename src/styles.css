@@ -97,3 +97,12 @@
 .punctuality-table{overflow:hidden}
 .punctuality-position{display:block;margin-top:3px;font-size:10px;color:var(--muted,#788596)}
 @media(max-width:650px){.punctuality-summary{grid-template-columns:1fr}.punctuality-stat{padding:14px}.punctuality-stat>b{font-size:20px}}
+
+
+.evaluation-section{margin:26px 0 28px}
+.evaluation-section>.section-heading{margin-bottom:14px}
+.evaluation-section>.section-heading p{margin:5px 0 0;color:var(--muted,#788596);font-size:12px}
+.evaluation-table{overflow:hidden}
+.evaluation-table th,.evaluation-table td{text-align:center}
+.evaluation-table th:first-child,.evaluation-table td:first-child{text-align:left}
+.evaluation-table td b{color:var(--text,#344054)}
