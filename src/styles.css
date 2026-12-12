@@ -55,3 +55,29 @@
 
 .notification-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:0 0 auto}
 @media(max-width:640px){.notification-actions{margin-left:41px}}
+
+
+.approval-overview{margin:26px 0 28px}
+.approval-overview>.section-heading{margin-bottom:14px}
+.approval-overview>.section-heading p{margin:5px 0 0;color:var(--muted,#788596);font-size:12px}
+.approval-total{align-self:center;white-space:nowrap;padding:7px 11px;border-radius:9px;background:#f1f4f8;color:#68778b;font-size:11px;font-weight:700}
+.approval-total.has-pending{background:#fff3e5;color:#a45c13}
+.approval-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.approval-card{padding:0;overflow:hidden}
+.approval-card-head{display:flex;align-items:center;justify-content:space-between;padding:17px 18px;border-bottom:1px solid var(--line,#e8edf2)}
+.approval-card-head>div{display:flex;align-items:center;gap:11px;min-width:0}
+.approval-card-head>div>div{display:flex;flex-direction:column;gap:3px}
+.approval-card-head b{font-size:13px;color:var(--text,#344054)}
+.approval-card-head small{font-size:11px;color:var(--muted,#788596)}
+.approval-card-head strong{font-size:22px;color:var(--text,#263449);font-variant-numeric:tabular-nums}
+.approval-icon{width:36px;height:36px;flex:0 0 36px;border-radius:11px;display:grid;place-items:center;background:#eef4ff;color:#4268a5}
+.approval-icon.swap{background:#f2efff;color:#6956a8}
+.approval-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line,#eef1f4)}
+.approval-row>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.approval-row b{font-size:12px;color:var(--text,#344054);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.approval-row small{font-size:10px;color:var(--muted,#788596)}
+.approval-row .status-tag{font-size:9px;flex:0 0 auto}
+.approval-empty{padding:19px 18px;color:var(--muted,#788596);font-size:12px}
+.approval-card>.panel-link{width:100%;padding:13px 18px;border-top:1px solid var(--line,#e8edf2);text-align:left}
+@media(max-width:760px){.approval-grid{grid-template-columns:1fr}}
+@media(max-width:480px){.approval-row{align-items:flex-start}.approval-row .status-tag{margin-top:2px}.approval-total{font-size:10px;padding:6px 8px}}
