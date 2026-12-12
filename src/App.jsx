@@ -58,7 +58,25 @@ function App() {
   useEffect(()=>{if(session)loadProfile();},[session]);
   useEffect(()=>{if(session&&profile)loadData();},[session,profile,range.start,range.end]);
   useEffect(()=>{if(!session||!profile)return;const refresh=async()=>{const {data}=await supabase.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(data)setNotifications(data);};const channel=supabase.channel('notifications-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'recipient_user_id=eq.'+session.user.id},payload=>{if(payload.eventType==='INSERT'&&payload.new)setNotifications(rows=>[payload.new,...rows.filter(x=>x.id!==payload.new.id)].slice(0,100));else if(payload.eventType==='UPDATE'&&payload.new)setNotifications(rows=>rows.map(x=>x.id===payload.new.id?payload.new:x));else refresh();}).subscribe();const timer=setInterval(refresh,30000);return()=>{clearInterval(timer);supabase.removeChannel(channel);};},[session,profile]);
-  async function loadProfile(){setBusy(true);const {data,error}=await supabase.from('profiles').select('*,employees(*)').eq('user_id',session.user.id).maybeSingle();if(error)flash(error.message,'error');if(data){setProfile(data);setEmployee(data.employees||null);}else{setProfile(null);flash('Akun belum memiliki profil akses. Hubungi Admin untuk mengaktifkannya.','error');}setBusy(false);}
+  async function loadProfile(){
+    setBusy(true);
+    const {data,error}=await supabase.from('profiles').select('*,employees(*)').eq('user_id',session.user.id).maybeSingle();
+    if(error){
+      setProfile(null);setEmployee(null);flash('Profil akun gagal diperiksa: '+error.message,'error');setBusy(false);return;
+    }
+    if(!data){
+      setProfile(null);setEmployee(null);flash('Akun belum memiliki profil akses. Hubungi Admin untuk mengaktifkannya.','error');
+      await supabase.auth.signOut();setBusy(false);return;
+    }
+    const employeeRole=['karyawan','magang'].includes(data.role);
+    const employeeUnavailable=employeeRole&&(!data.employees||data.employees.employment_status!=='aktif');
+    if(data.is_active!==true||employeeUnavailable){
+      setProfile(null);setEmployee(null);
+      flash(data.is_active!==true?'Akun sedang dinonaktifkan. Hubungi ADMIN/HRD.':'Status karyawan nonaktif atau data karyawan belum terhubung. Hubungi ADMIN/HRD.','error');
+      await supabase.auth.signOut();setBusy(false);return;
+    }
+    setProfile(data);setEmployee(data.employees||null);setBusy(false);
+  }
   async function loadData(){
     const own=profile?.employee_id;
     const historyStart=periodRange(year,month-3).start;
