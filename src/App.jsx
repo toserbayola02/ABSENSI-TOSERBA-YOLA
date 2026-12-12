@@ -225,10 +225,10 @@ async function saveGeofence(){
   async function saveSchedule(form,scheduleId){
     if(!form.employee_id||!form.work_date||!form.shift_code){flash('Karyawan, tanggal, dan kode shift wajib diisi.','error');return;}
     setSaving(true);
-    const payload={employee_id:form.employee_id,work_date:form.work_date,shift_code:form.shift_code,note:form.note||null,created_by:session.user.id,updated_at:new Date().toISOString()};
+    const payload={employee_id:form.employee_id,work_date:form.work_date,shift_code:form.shift_code,note:form.note||null,updated_at:new Date().toISOString()};
     let before=null,result;
     if(scheduleId){const old=await supabase.from('work_schedules').select('*').eq('id',scheduleId).maybeSingle();before=old.data;result=await supabase.from('work_schedules').update(payload).eq('id',scheduleId).select('*').maybeSingle();}
-    else{result=await supabase.from('work_schedules').upsert(payload,{onConflict:'employee_id,work_date'}).select('*').maybeSingle();}
+    else{result=await supabase.from('work_schedules').upsert({...payload,created_by:session.user.id},{onConflict:'employee_id,work_date'}).select('*').maybeSingle();}
     if(result.error||!result.data){setSaving(false);flash(result.error?.message||'Jadwal tidak ditemukan atau gagal disimpan.','error');return;}
     const {error:auditError}=await supabase.from('audit_logs').insert({actor_user_id:session.user.id,action:scheduleId?'UPDATE_SCHEDULE':'CREATE_SCHEDULE',table_name:'work_schedules',record_id:result.data.id,before_data:before,after_data:result.data});
     setSaving(false);setModal('');setEditingSchedule(null);await loadData();
