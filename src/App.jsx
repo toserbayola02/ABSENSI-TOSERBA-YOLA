@@ -312,8 +312,34 @@ async function saveGeofence(){
     else flash('Koreksi absensi berhasil disimpan dan tercatat di log aktivitas.');
   }
   async function submitShiftSwap(form){if(!employee?.id){flash('Profil karyawan belum terhubung. Hubungi Admin.','error');return;}if(!form.target_employee_id||form.target_employee_id===employee.id){flash('Pilih rekan kerja yang berbeda.','error');return;}setSaving(true);const {error}=await supabase.rpc('create_shift_swap_request',{p_target_employee_id:form.target_employee_id,p_work_date:form.work_date,p_reason:form.reason.trim()});setSaving(false);if(error)flash(error.message,'error');else{flash('Pengajuan tukar jadwal dikirim. Menunggu konfirmasi rekan kerja.');setModal('');loadData();}}
-  async function confirmShiftSwap(item){setSaving(true);const {error}=await supabase.rpc('confirm_shift_swap',{p_request_id:item.id});setSaving(false);if(error)flash(error.message,'error');else{flash('Konfirmasi berhasil. Pengajuan diteruskan ke ADMIN/HRD.');loadData();}}
-  async function reviewShiftSwap(item,approve,note=''){setSaving(true);const {error}=await supabase.rpc('review_shift_swap',{p_request_id:item.id,p_approve:approve,p_review_note:note||null});setSaving(false);if(error)flash(error.message,'error');else{setReviewingSwap(null);flash(approve?'Tukar jadwal disetujui. Kedua shift sudah ditukar.':'Pengajuan tukar jadwal ditolak.');loadData();}}
+  async function confirmShiftSwap(item){
+    if(saving)return;
+    if(!item?.id||item.status!=='pending'||item.target_employee_id!==employee?.id){flash('Pengajuan ini bukan permintaan konfirmasi yang masih aktif untuk akun Anda. Muat ulang daftar.','error');return;}
+    setSaving(true);
+    try{
+      const {error}=await supabase.rpc('confirm_shift_swap',{p_request_id:item.id});
+      if(error){flash(error.message,'error');return;}
+      flash('Konfirmasi berhasil. Pengajuan diteruskan ke ADMIN/HRD.');
+      await loadData();
+    }catch(error){flash(error?.message||'Konfirmasi tukar jadwal gagal. Coba lagi.','error');}
+    finally{setSaving(false);}
+  }
+  async function reviewShiftSwap(item,approve,note=''){
+    if(saving)return;
+    if(!isHR){flash('Hanya ADMIN/HRD yang dapat memutuskan tukar jadwal.','error');return;}
+    if(!item?.id||item.status!=='awaiting_hr'){flash('Pengajuan ini sudah diproses atau belum dikonfirmasi karyawan tujuan. Muat ulang daftar.','error');return;}
+    if(typeof approve!=='boolean'){flash('Keputusan tukar jadwal tidak valid.','error');return;}
+    if(!approve&&!String(note||'').trim()){flash('Alasan penolakan wajib diisi.','error');return;}
+    setSaving(true);
+    try{
+      const {error}=await supabase.rpc('review_shift_swap',{p_request_id:item.id,p_approve:approve,p_review_note:String(note||'').trim()||null});
+      if(error){flash(error.message,'error');return;}
+      setReviewingSwap(null);
+      flash(approve?'Tukar jadwal disetujui. Kedua shift sudah ditukar.':'Pengajuan tukar jadwal ditolak.');
+      await loadData();
+    }catch(error){flash(error?.message||'Keputusan tukar jadwal gagal disimpan. Coba lagi.','error');}
+    finally{setSaving(false);}
+  }
   async function saveLeave(form){
     if(!employee?.id){flash('Profil karyawan belum terhubung. Hubungi ADMIN/HRD.','error');return;}
     if(!form.start_date||!form.end_date||form.end_date<form.start_date){flash('Tanggal selesai tidak boleh sebelum tanggal mulai.','error');return;}
