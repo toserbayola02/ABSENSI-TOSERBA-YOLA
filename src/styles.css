@@ -142,3 +142,13 @@
 .gps-info svg{flex-shrink:0}
 .punch-evidence-modal{width:min(460px,calc(100vw - 24px))}
 @media(max-width:600px){.geofence-panel{align-items:stretch;padding:14px}.geofence-controls{width:100%}.geofence-controls label{flex:1}.geofence-controls label select{flex:1;min-width:0}.geofence-controls .primary{width:100%;justify-content:center}.camera-picker{min-height:165px}}
+
+
+.evidence-links{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.evidence-links button{font-size:10px}
+.backup-panel{display:flex;align-items:flex-start;gap:16px;padding:22px;margin-bottom:15px}
+.backup-symbol{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:13px;background:#eef4ff;color:#4268a5}
+.backup-content{display:flex;flex-direction:column;align-items:flex-start;gap:9px;min-width:0}
+.backup-content>b{font-size:14px;color:var(--text,#263449)}
+.backup-content p{margin:0 0 5px;color:var(--muted,#788596);font-size:12px;line-height:1.6}
+@media(max-width:600px){.backup-panel{padding:16px;gap:12px}.backup-symbol{width:40px;height:40px;flex-basis:40px}.backup-content .primary{width:100%;justify-content:center}}
