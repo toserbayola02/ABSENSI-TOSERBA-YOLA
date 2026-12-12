@@ -36,3 +36,19 @@
 
 
 .shift-swap-note{display:block;margin-top:5px}.shift-swap-actions{display:flex;gap:6px;flex-wrap:wrap}.shift-swap-status{white-space:normal}
+
+
+.notification-bell{position:relative;flex:0 0 auto}
+.notification-bell i{position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:#e05252;border:2px solid #fff}
+.notification-list{display:flex;flex-direction:column}
+.notification-item{display:flex;align-items:flex-start;gap:13px;padding:17px 20px;border-top:1px solid var(--line,#e8edf2)}
+.notification-item.unread{background:#f7faff}
+.notification-symbol{width:36px;height:36px;flex:0 0 36px;border-radius:11px;background:#eef4ff;color:#4268a5;display:grid;place-items:center;font-size:18px;font-weight:700}
+.notification-content{min-width:0;flex:1}
+.notification-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.notification-heading b{font-size:13px;color:var(--text,#263449)}
+.notification-content p{margin:6px 0;font-size:13px;line-height:1.55;color:var(--muted,#667085)}
+.notification-content time{font-size:11px;color:var(--muted,#8792a2)}
+.notification-unread-tag{font-size:9px;font-weight:800;letter-spacing:.06em;color:#315d9d;background:#e7efff;padding:3px 6px;border-radius:5px}
+.notification-item>.text-button{flex:0 0 auto;white-space:nowrap}
+@media(max-width:640px){.notification-item{padding:13px 12px;gap:9px;flex-wrap:wrap}.notification-item>.text-button{margin-left:45px}.notification-symbol{width:32px;height:32px;flex-basis:32px}}
