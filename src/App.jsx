@@ -110,7 +110,22 @@ async function validateSystemBackup(file){
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(core)));
     const actualHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
     if(actualHash!==parsed.integrity.value)throw new Error('Pemeriksaan integritas gagal. Isi file berubah atau rusak.');
-    const counts=Object.fromEntries(expected.map(t=>[t,parsed.tables[t].length]));
+    const rows=parsed.tables, issues=[];
+    const keySets={};
+    const checkUnique=(table,key)=>{const seen=new Set();for(const [index,row] of rows[table].entries()){const value=row?.[key];if(value===undefined||value===null||value===''){issues.push(table+' · baris '+(index+1)+' tidak memiliki '+key);continue;}if(seen.has(value))issues.push(table+' · duplikat '+key+': '+value);seen.add(value);}keySets[table]=seen;};
+    [['employees','id'],['profiles','user_id'],['attendance_records','id'],['work_schedules','id'],['leave_requests','id'],['shift_swap_requests','id'],['notifications','id'],['audit_logs','id']].forEach(([table,key])=>checkUnique(table,key));
+    const employeeIds=keySets.employees||new Set(), profileIds=keySets.profiles||new Set();
+    const checkRef=(table,field,allowed,optional=false)=>rows[table].forEach((row,index)=>{const value=row?.[field];if((value===null||value===undefined||value==='')&&optional)return;if(!allowed.has(value))issues.push(table+' · baris '+(index+1)+' '+field+' tidak ditemukan pada cadangan terkait.');});
+    ['attendance_records','work_schedules','leave_requests'].forEach(table=>checkRef(table,'employee_id',employeeIds));
+    rows.profiles.forEach((row,index)=>{if(row.employee_id&&!employeeIds.has(row.employee_id))issues.push('profiles · baris '+(index+1)+' employee_id tidak ditemukan pada employees.');});
+    ['requester_employee_id','target_employee_id'].forEach(field=>checkRef('shift_swap_requests',field,employeeIds));
+    const profileRefs=[['attendance_records','created_by'],['attendance_records','updated_by'],['work_schedules','created_by'],['leave_requests','reviewed_by'],['shift_swap_requests','reviewed_by'],['notifications','recipient_user_id'],['audit_logs','actor_user_id'],['attendance_geofence','updated_by']];
+    profileRefs.forEach(([table,field])=>checkRef(table,field,profileIds,true));
+    const checkPairUnique=(table,fields)=>{const seen=new Set();rows[table].forEach((row,index)=>{const key=fields.map(field=>row?.[field]??'').join('|');if(seen.has(key))issues.push(table+' · kombinasi '+fields.join('/')+' duplikat pada baris '+(index+1)+'.');seen.add(key);});};
+    checkPairUnique('attendance_records',['employee_id','work_date']);
+    checkPairUnique('work_schedules',['employee_id','work_date']);
+    if(issues.length)throw new Error('Validasi hubungan data menemukan '+issues.length+' masalah. Contoh: '+issues.slice(0,5).join(' | '));
+    const counts=Object.fromEntries(expected.map(t=>[t,rows[t].length]));
     setBackupPreview({fileName:file.name,createdAt:parsed.created_at,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),integrity:'valid'});
     flash('File cadangan valid. Ini baru pemeriksaan, belum memulihkan data.');
   }catch(error){flash(error?.message||'File cadangan tidak dapat divalidasi.','error');}
