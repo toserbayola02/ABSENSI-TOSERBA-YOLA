@@ -365,7 +365,7 @@ function Dashboard({profile,employee,employees,attendance,schedules,leaves,swapR
   const punctualityAlerts=[...teamAnalysis].filter(x=>x.lateCount>0||x.earlyCount>0).sort((a,b)=>b.lateMinutes-a.lateMinutes||b.earlyMinutes-a.earlyMinutes||a.name.localeCompare(b.name)).slice(0,3);
   const repeatedLateAlerts=[...teamAnalysis].filter(x=>x.lateCount>=3).sort((a,b)=>b.lateCount-a.lateCount||b.lateMinutes-a.lateMinutes||a.name.localeCompare(b.name));
   const todaySchedules=(schedules||[]).filter(x=>x.work_date===today()&&!['OFF','OPG','OP'].includes(String(x.shift_code||'').toUpperCase()));
-  const missingPunches=todaySchedules.filter(x=>!(attendance||[]).some(a=>a.employee_id===x.employee_id&&a.work_date===today())).map(x=>({...x,person:employees.find(e=>e.id===x.employee_id)})).filter(x=>x.person?.employment_status!=='nonaktif').sort((a,b)=>(Number(a.person?.display_order)||9999)-(Number(b.person?.display_order)||9999));
+  const missingPunches=todaySchedules.filter(x=>{const day=x.work_date;const hasAttendance=(attendance||[]).some(a=>a.employee_id===x.employee_id&&a.work_date===day);const coveredByApprovedLeave=(leaves||[]).some(l=>l.employee_id===x.employee_id&&l.status==='approved'&&l.start_date<=day&&l.end_date>=day);return !hasAttendance&&!coveredByApprovedLeave;}).map(x=>({...x,person:employees.find(e=>e.id===x.employee_id)})).filter(x=>x.person?.employment_status!=='nonaktif').sort((a,b)=>(Number(a.person?.display_order)||9999)-(Number(b.person?.display_order)||9999));
   const tomorrowDate=()=>{const d=new Date();d.setDate(d.getDate()+1);return dateISO(d);};
   const tomorrowKey=tomorrowDate();
   const tomorrowSchedules=(schedules||[]).filter(x=>x.work_date===tomorrowKey&&!['OFF','OPG','OP'].includes(String(x.shift_code||'').toUpperCase())).map(x=>({...x,person:employees.find(e=>e.id===x.employee_id)})).filter(x=>x.person?.employment_status!=='nonaktif'&&(isHR||x.employee_id===employee?.id)).sort((a,b)=>(Number(a.person?.display_order)||9999)-(Number(b.person?.display_order)||9999));
@@ -403,13 +403,13 @@ function Dashboard({profile,employee,employees,attendance,schedules,leaves,swapR
     <p className="team-analysis-note"><AlertCircle size={13}/> Pengingat ini membaca jadwal yang sudah tersimpan. Ini belum mengirim notifikasi otomatis ke WhatsApp atau perangkat karyawan.</p>
   </section>
   {isHR&&<section className="missing-attendance-section">
-    <div className="section-heading"><div><span className="eyebrow">PEMANTAUAN HARI INI</span><h3>Karyawan belum tercatat absensi</h3><p>Daftar karyawan yang memiliki jadwal kerja hari ini tetapi belum memiliki catatan absensi.</p></div><span className={'approval-total '+(missingPunches.length?'has-pending':'')}>{missingPunches.length} orang</span></div>
+    <div className="section-heading"><div><span className="eyebrow">PEMANTAUAN HARI INI</span><h3>Karyawan belum tercatat absensi</h3><p>Daftar karyawan yang memiliki jadwal kerja hari ini, belum memiliki catatan absensi, dan tidak sedang menjalani izin/cuti yang sudah disetujui.</p></div><span className={'approval-total '+(missingPunches.length?'has-pending':'')}>{missingPunches.length} orang</span></div>
     <div className="panel missing-attendance-panel">
       {missingPunches.map(x=><div className="missing-attendance-row" key={x.id}><div><b>{x.person?.full_name||'Karyawan'}</b><small>Jadwal {x.shift_code} · {fmtDate(x.work_date)}</small></div><span className="status-tag pending">Belum tercatat</span></div>)}
       {!missingPunches.length&&<div className="approval-empty">Semua karyawan yang terjadwal hari ini sudah memiliki catatan absensi, atau tidak ada jadwal aktif hari ini.</div>}
       <button className="panel-link" onClick={()=>setPage('attendance')}>Buka monitoring absensi <span>→</span></button>
     </div>
-    <p className="team-analysis-note"><AlertCircle size={13}/> Daftar ini hanya indikator awal berdasarkan jadwal dan catatan absensi yang tersedia. Periksa izin, perubahan shift, dan kondisi aktual sebelum menindaklanjuti.</p>
+    <p className="team-analysis-note"><AlertCircle size={13}/> Pengajuan izin/cuti yang sudah disetujui otomatis dikecualikan. Pengajuan yang masih menunggu persetujuan tetap perlu diperiksa bersama perubahan shift dan kondisi aktual.</p>
   </section>}
   {isHR&&<section className="approval-overview">
     <div className="section-heading"><div><span className="eyebrow">TINDAKAN YANG MENUNGGU</span><h3>Antrian persetujuan</h3><p>{pendingTotal?pendingTotal+' proses perlu ditinjau oleh ADMIN/HRD.':'Tidak ada pengajuan yang menunggu persetujuan.'}</p></div><span className={'approval-total '+(pendingTotal?'has-pending':'')}>{pendingTotal} menunggu</span></div>
