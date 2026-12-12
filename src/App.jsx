@@ -232,16 +232,16 @@ function Dashboard({profile,employee,employees,attendance,leaves,swapRequests,st
   {isHR&&<section className="team-analysis-section">
     <div className="section-heading"><div><span className="eyebrow">ANALISIS KINERJA TIM</span><h3>Pantauan kehadiran karyawan</h3><p>Ringkasan berdasarkan catatan absensi periode {fmtDate(range.start)} sampai {fmtDate(range.end)}.</p></div><button className="text-button" onClick={()=>setPage('reports')}>Laporan lengkap <span>→</span></button></div>
     <div className="team-analysis-grid">
-      <div className="panel team-analysis-card"><div className="team-analysis-head"><div><span className="team-analysis-icon positive"><Trophy size={17}/></span><div><b>Kehadiran terbanyak</b><small>Urutan jumlah hari hadir tercatat</small></div></div><span className="soft-tag">TOP 3</span></div>
+      <div className="panel team-analysis-card"><div className="team-analysis-head"><div><span className="team-analysis-icon positive"><Activity size={17}/></span><div><b>Kehadiran terbanyak</b><small>Urutan jumlah hari hadir tercatat</small></div></div><span className="soft-tag">TOP 3</span></div>
         {attendanceLeaders.map((x,i)=><div className="team-analysis-row" key={x.id}><span className="team-rank">{i+1}</span><b>{x.name}</b><strong>{x.present} <small>hari</small></strong></div>)}
         {!attendanceLeaders.length&&<div className="approval-empty">Belum ada catatan kehadiran untuk periode ini.</div>}
       </div>
-      <div className="panel team-analysis-card"><div className="team-analysis-head"><div><span className="team-analysis-icon attention"><AlertTriangle size={17}/></span><div><b>Perlu perhatian</b><small>Menit terlambat dan pulang cepat tertinggi</small></div></div><span className="soft-tag">TOP 3</span></div>
+      <div className="panel team-analysis-card"><div className="team-analysis-head"><div><span className="team-analysis-icon attention"><AlertCircle size={17}/></span><div><b>Perlu perhatian</b><small>Menit terlambat dan pulang cepat tertinggi</small></div></div><span className="soft-tag">TOP 3</span></div>
         {punctualityAlerts.map((x,i)=><div className="team-analysis-row alert-row" key={x.id}><span className="team-rank">{i+1}</span><b>{x.name}</b><span className="team-analysis-detail"><strong>{x.lateMinutes} <small>mnt telat</small></strong><strong>{x.earlyMinutes} <small>mnt PC</small></strong></span></div>)}
         {!punctualityAlerts.length&&<div className="approval-empty">Tidak ada keterlambatan atau pulang cepat tercatat.</div>}
       </div>
     </div>
-    <p className="team-analysis-note"><Info size={13}/> Ini adalah indikator jumlah catatan, bukan penilaian kinerja keseluruhan. Perhatikan jumlah jadwal kerja dan kondisi izin sebelum mengambil keputusan.</p>
+    <p className="team-analysis-note"><AlertCircle size={13}/> Ini adalah indikator jumlah catatan, bukan penilaian kinerja keseluruhan. Perhatikan jumlah jadwal kerja dan kondisi izin sebelum mengambil keputusan.</p>
   </section>}
   {isHR&&<section className="approval-overview">
     <div className="section-heading"><div><span className="eyebrow">TINDAKAN YANG MENUNGGU</span><h3>Antrian persetujuan</h3><p>{pendingTotal?pendingTotal+' proses perlu ditinjau oleh ADMIN/HRD.':'Tidak ada pengajuan yang menunggu persetujuan.'}</p></div><span className={'approval-total '+(pendingTotal?'has-pending':'')}>{pendingTotal} menunggu</span></div>
