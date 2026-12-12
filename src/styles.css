@@ -30,3 +30,6 @@
 .activity-diff pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font-size:11px;margin:8px 0 0;color:var(--muted,#667085)}
 .activity-empty{padding:36px 18px}
 @media(max-width:640px){.activity-item{padding:14px 12px}.activity-top{align-items:flex-start;flex-direction:column;gap:4px}.activity-diff{grid-template-columns:1fr}.activity-meta{gap:6px;flex-direction:column}}
+
+
+.leave-notice-panel{margin:0 0 18px}.leave-notice-list{display:flex;flex-direction:column}.leave-notice{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}.leave-notice>div{display:flex;flex-direction:column;gap:5px;min-width:0}.leave-notice b{font-size:12px;color:#344054}.leave-notice small{font-size:10px;line-height:1.5;color:var(--muted)}.leave-notice .status-tag{flex:0 0 auto;margin-top:1px}
