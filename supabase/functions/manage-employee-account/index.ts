@@ -65,6 +65,40 @@ Deno.serve(async (req: Request) => {
     }
 
     const action = String(payload.action ?? "invite").trim().toLowerCase();
+    if (action === "list_status") {
+      const visibleRoles = actor.role === "admin" ? ["admin", "hrd", "karyawan", "magang"] : ["karyawan", "magang"];
+      const { data: profiles, error: profilesError } = await adminClient
+        .from("profiles")
+        .select("user_id,employee_id,full_name,role,is_active")
+        .not("employee_id", "is", null)
+        .in("role", visibleRoles)
+        .order("full_name", { ascending: true })
+        .limit(1000);
+      if (profilesError) throw profilesError;
+
+      const accounts: Record<string, unknown>[] = [];
+      for (let offset = 0; offset < (profiles ?? []).length; offset += 20) {
+        const batch = (profiles ?? []).slice(offset, offset + 20);
+        const batchResults = await Promise.all(batch.map(async (profile) => {
+          const { data: authRecord, error: authRecordError } = await adminClient.auth.admin.getUserById(profile.user_id);
+          if (authRecordError) throw authRecordError;
+          const authUser = authRecord.user;
+          return {
+            user_id: profile.user_id,
+            employee_id: profile.employee_id,
+            full_name: profile.full_name,
+            role: profile.role,
+            is_active: profile.is_active,
+            email: authUser?.email ?? null,
+            email_confirmed: Boolean(authUser?.email_confirmed_at),
+            last_sign_in_at: authUser?.last_sign_in_at ?? null,
+            created_at: authUser?.created_at ?? null,
+          };
+        }));
+        accounts.push(...batchResults);
+      }
+      return json({ success: true, accounts });
+    }
     if (action === "send_recovery") {
       const targetUserId = String(payload.userId ?? "").trim();
       if (!targetUserId) return json({ error: "Akun tujuan tidak valid." }, 400);
