@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const allowedOrigin = Deno.env.get("APP_ORIGIN") ?? "https://absensi-toserba-yola.vercel.app";
 const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "https://absensi-toserba-yola.vercel.app",
+  "Access-Control-Allow-Origin": allowedOrigin,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
@@ -15,6 +16,8 @@ function json(body: Record<string, unknown>, status = 200) {
 }
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  if (origin && origin !== allowedOrigin) return new Response("Origin tidak diizinkan.", { status: 403 });
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method tidak diizinkan." }, 405);
 
@@ -54,14 +57,69 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Hanya ADMIN/HRD aktif yang dapat mengelola akun." }, 403);
     }
 
-    let payload: { employeeId?: string; email?: string; role?: string };
+    let payload: { action?: string; employeeId?: string; userId?: string; active?: boolean; email?: string; role?: string };
     try {
       payload = await req.json();
     } catch {
       return json({ error: "Format permintaan tidak valid." }, 400);
     }
 
-    const employeeId = String(payload.employeeId ?? "").trim();
+    const action = String(payload.action ?? "invite").trim().toLowerCase();
+    if (action === "set_active") {
+      const targetUserId = String(payload.userId ?? "").trim();
+      const active = payload.active;
+      if (!targetUserId || typeof active !== "boolean") return json({ error: "Data perubahan status akun tidak valid." }, 400);
+      if (targetUserId === authData.user.id) return json({ error: "Anda tidak dapat menonaktifkan akun sendiri." }, 400);
+
+      const { data: target, error: targetError } = await adminClient
+        .from("profiles")
+        .select("user_id,employee_id,full_name,role,is_active,employees(employment_status)")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) return json({ error: "Akun karyawan tidak ditemukan." }, 404);
+      const manageableRoles = actor.role === "admin" ? ["admin", "hrd", "karyawan", "magang"] : ["karyawan", "magang"];
+      if (!manageableRoles.includes(target.role)) return json({ error: "Anda tidak memiliki izin untuk mengubah akun dengan peran tersebut." }, 403);
+      if (target.is_active === active) return json({ success: true, message: active ? "Akun sudah aktif." : "Akun sudah nonaktif." });
+
+      if (!active && target.role === "admin") {
+        const { count, error: countError } = await adminClient.from("profiles").select("user_id", { count: "exact", head: true }).eq("role", "admin").eq("is_active", true);
+        if (countError) throw countError;
+        if ((count ?? 0) <= 1) return json({ error: "Akun ADMIN terakhir tidak boleh dinonaktifkan." }, 409);
+      }
+
+      if (active && ["karyawan", "magang"].includes(target.role)) {
+        const employeeStatus = (target.employees as { employment_status?: string } | null)?.employment_status;
+        if (employeeStatus !== "aktif") return json({ error: "Aktifkan status data karyawan terlebih dahulu sebelum mengaktifkan akun." }, 409);
+      }
+
+      const { error: profileUpdateError } = await adminClient.from("profiles")
+        .update({ is_active: active, updated_at: new Date().toISOString() }).eq("user_id", targetUserId);
+      if (profileUpdateError) throw profileUpdateError;
+
+      const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(targetUserId, {
+        ban_duration: active ? "none" : "876000h",
+      });
+      if (authUpdateError) {
+        await adminClient.from("profiles").update({ is_active: !active, updated_at: new Date().toISOString() }).eq("user_id", targetUserId);
+        throw authUpdateError;
+      }
+
+      const { error: auditError } = await adminClient.from("audit_logs").insert({
+        actor_user_id: authData.user.id,
+        action: active ? "ACTIVATE_EMPLOYEE_LOGIN" : "DEACTIVATE_EMPLOYEE_LOGIN",
+        table_name: "profiles",
+        record_id: targetUserId,
+        before_data: { is_active: target.is_active },
+        after_data: { is_active: active, employee_id: target.employee_id, full_name: target.full_name, role: target.role },
+      });
+      return json({
+        success: true,
+        message: active ? "Akun berhasil diaktifkan kembali." : "Akun berhasil dinonaktifkan.",
+        auditWarning: auditError ? "Status akun berhasil diubah, tetapi riwayat aktivitas gagal dicatat." : null,
+      });
+    }
+    if (action !== "invite") return json({ error: "Jenis tindakan tidak dikenali." }, 400);
     const email = String(payload.email ?? "").trim().toLowerCase();
     const requestedRole = String(payload.role ?? "karyawan").trim().toLowerCase();
     const allowedRoles = actor.role === "admin" ? ["admin", "hrd", "karyawan", "magang"] : ["karyawan", "magang"];
