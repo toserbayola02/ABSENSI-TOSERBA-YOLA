@@ -148,6 +148,41 @@ async function validateSystemBackup(file){
     if(actualHash!==parsed.integrity.value)throw new Error('Pemeriksaan integritas gagal. Isi file berubah atau rusak.');
     const rows=parsed.tables, issues=[];
     const keySets={};
+    const rowTables=required.filter(table=>table!=='attendance_geofence');
+    rowTables.forEach(table=>rows[table].forEach((row,index)=>{
+      if(!row||typeof row!=='object'||Array.isArray(row))issues.push(table+' · baris '+(index+1)+' bukan objek data yang valid.');
+    }));
+    const checkEnum=(table,field,allowed,optional=false)=>rows[table].forEach((row,index)=>{
+      const value=row?.[field];
+      if((value===null||value===undefined||value==='')&&optional)return;
+      if(!allowed.includes(value))issues.push(table+' · baris '+(index+1)+' '+field+' tidak sesuai pilihan yang diizinkan.');
+    });
+    const checkDate=(table,field)=>rows[table].forEach((row,index)=>{
+      const value=row?.[field];
+      if(typeof value!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)||Number.isNaN(Date.parse(value+'T00:00:00Z'))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)issues.push(table+' · baris '+(index+1)+' '+field+' bukan tanggal kalender yang valid.');
+    });
+    const checkNonNegative=(table,field)=>rows[table].forEach((row,index)=>{
+      const value=row?.[field];
+      if(!Number.isInteger(value)||value<0)issues.push(table+' · baris '+(index+1)+' '+field+' harus bilangan bulat nol atau lebih.');
+    });
+    checkEnum('employees','employment_type',['karyawan','magang']);
+    checkEnum('employees','employment_status',['aktif','nonaktif']);
+    checkEnum('profiles','role',['admin','hrd','karyawan','magang']);
+    checkEnum('attendance_records','source',['self','hrd','admin']);
+    checkEnum('leave_requests','status',['pending','approved','rejected']);
+    checkEnum('shift_swap_requests','status',['pending','awaiting_hr','approved','rejected']);
+    checkDate('work_schedules','work_date');
+    checkDate('attendance_records','work_date');
+    checkDate('leave_requests','start_date');
+    checkDate('leave_requests','end_date');
+    checkDate('shift_swap_requests','work_date');
+    rows.leave_requests.forEach((row,index)=>{if(typeof row?.start_date==='string'&&typeof row?.end_date==='string'&&row.start_date>row.end_date)issues.push('leave_requests · baris '+(index+1)+' tanggal selesai lebih awal dari tanggal mulai.');});
+    ['late_minutes','early_leave_minutes'].forEach(field=>checkNonNegative('attendance_records',field));
+    const employeeCodes=new Set();
+    rows.employees.forEach((row,index)=>{const code=row?.employee_code;if(code!==null&&code!==undefined&&code!==''){if(employeeCodes.has(code))issues.push('employees · employee_code duplikat: '+code);employeeCodes.add(code);}});
+    const linkedEmployees=new Set();
+    rows.profiles.forEach((row,index)=>{const employeeId=row?.employee_id;if(employeeId){if(linkedEmployees.has(employeeId))issues.push('profiles · employee_id terhubung ke lebih dari satu akun pada baris '+(index+1)+'.');linkedEmployees.add(employeeId);}});
+    rows.attendance_geofence.forEach((row,index)=>{if(row?.id!==true)issues.push('attendance_geofence · baris '+(index+1)+' memiliki ID konfigurasi yang tidak valid.');if(!Number.isInteger(row?.radius_m)||row.radius_m<25||row.radius_m>500)issues.push('attendance_geofence · baris '+(index+1)+' radius harus 25–500 meter.');});
     const checkUnique=(table,key)=>{const seen=new Set();for(const [index,row] of rows[table].entries()){const value=row?.[key];if(value===undefined||value===null||value===''){issues.push(table+' · baris '+(index+1)+' tidak memiliki '+key);continue;}if(seen.has(value))issues.push(table+' · duplikat '+key+': '+value);seen.add(value);}keySets[table]=seen;};
     [['employees','id'],['profiles','user_id'],...(parsed.format_version>=2?[['shift_codes','code'],['attendance_codes','code']]:[]),['attendance_records','id'],['work_schedules','id'],['leave_requests','id'],['shift_swap_requests','id'],['notifications','id'],['audit_logs','id']].forEach(([table,key])=>checkUnique(table,key));
     const employeeIds=keySets.employees||new Set(), profileIds=keySets.profiles||new Set();
