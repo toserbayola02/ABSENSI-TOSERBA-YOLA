@@ -119,12 +119,28 @@ Deno.serve(async (req: Request) => {
       throw profileError;
     }
 
+    const { error: auditError } = await adminClient.from("audit_logs").insert({
+      actor_user_id: authData.user.id,
+      action: "CREATE_EMPLOYEE_LOGIN",
+      table_name: "profiles",
+      record_id: invited.user.id,
+      before_data: null,
+      after_data: {
+        employee_id: employee.id,
+        full_name: employee.full_name,
+        email,
+        role: requestedRole,
+        is_active: true,
+      },
+    });
+
     return json({
       success: true,
       message: "Undangan akun berhasil dikirim.",
       employee: employee.full_name,
       email,
       role: requestedRole,
+      auditWarning: auditError ? "Akun berhasil dibuat, tetapi riwayat aktivitas gagal dicatat." : null,
     }, 201);
   } catch (error) {
     console.error("manage-employee-account:", error);
