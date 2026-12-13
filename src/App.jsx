@@ -558,7 +558,7 @@ function ActivityPage({logs,actors,onRefresh}){
    label(x.action),x.table_name,x.record_id||'',
    JSON.stringify(x.before_data||{}),JSON.stringify(x.after_data||{})
   ]));
-  const csv='\\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\\r\\n');
+  const csv='\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
   const url=URL.createObjectURL(blob);const link=document.createElement('a');
   link.href=url;link.download='Riwayat-Aktivitas-YOLA-'+new Date().toISOString().slice(0,10)+'.csv';
