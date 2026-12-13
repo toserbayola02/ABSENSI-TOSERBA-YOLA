@@ -1,0 +1,206 @@
+name: Build & Rilis Online APK Android TOKO OGI
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_host:
+        description: 'Domain online utama (default Firebase Hosting)'
+        required: false
+        default: 'gen-lang-client-0393982212.web.app'
+      release_tag:
+        description: 'Tag rilis GitHub (contoh: v1.0.1, kosongkan untuk otomatis)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build_android_apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Siapkan Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instal Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Instal dependensi & build aplikasi web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Siapkan Keystore Android & ekstrak SHA-256
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS_SECRET: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          KS_PASS="${KS_PASS_SECRET:-OgiPosRelease2026}"
+          KEY_ALIAS="${KEY_ALIAS_SECRET:-ogi-pos-key}"
+          KEY_PASS="${KEY_PASS_SECRET:-OgiPosRelease2026}"
+
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android-twa/ogi-release.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore android-twa/ogi-release.keystore \
+              -storetype PKCS12 \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=TOKO OGI, OU=POS, O=TOKO OGI, L=Indonesia, C=ID"
+          fi
+
+          SHA256=$(keytool -list -v -keystore android-twa/ogi-release.keystore -alias "$KEY_ALIAS" -storepass "$KS_PASS" | grep "SHA256:" | head -n1 | sed 's/.*SHA256: //')
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "ks_pass=$KS_PASS" >> "$GITHUB_OUTPUT"
+          echo "key_alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
+          echo "key_pass=$KEY_PASS" >> "$GITHUB_OUTPUT"
+
+      - name: Sinkronkan Digital Asset Links & Manifes TWA
+        env:
+          TARGET_HOST: ${{ github.event.inputs.target_host || 'gen-lang-client-0393982212.web.app' }}
+          SHA256: ${{ steps.keystore.outputs.sha256 }}
+          KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const sha = process.env.SHA256.trim();
+            const host = process.env.TARGET_HOST.trim();
+            const assetlinks = [{
+              relation: ["delegate_permission/common.handle_all_urls"],
+              target: {
+                namespace: "android_app",
+                package_name: "id.tokoogi.pos",
+                sha256_cert_fingerprints: [sha]
+              }
+            }];
+            fs.mkdirSync("public/.well-known", { recursive: true });
+            fs.mkdirSync("dist/.well-known", { recursive: true });
+            fs.writeFileSync("public/.well-known/assetlinks.json", JSON.stringify(assetlinks, null, 2));
+            fs.writeFileSync("dist/.well-known/assetlinks.json", JSON.stringify(assetlinks, null, 2));
+
+            const twa = JSON.parse(fs.readFileSync("android-twa/twa-manifest.json", "utf8"));
+            twa.host = host;
+            twa.fullScopeUrl = `https://${host}/`;
+            twa.webManifestUrl = `https://${host}/manifest.webmanifest`;
+            twa.signingKey.alias = process.env.KEY_ALIAS;
+            twa.appVersionCode = Number(process.env.RUN_NUM || 1);
+            twa.appVersionName = `1.0.${twa.appVersionCode}`;
+            twa.appVersion = twa.appVersionName;
+            twa.fingerprints = [{ name: "Release", value: sha }];
+            fs.writeFileSync("android-twa/twa-manifest.json", JSON.stringify(twa, null, 2));
+          '
+
+      - name: Deploy Web + AssetLinks ke Firebase Hosting (jika secret tersedia)
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0393982212 != '' }}
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG_CLIENT_0393982212 }}
+          channelId: live
+          projectId: gen-lang-client-0393982212
+
+      - name: Build Android Signed APK via Bubblewrap
+        env:
+          TARGET_HOST: ${{ github.event.inputs.target_host || 'gen-lang-client-0393982212.web.app' }}
+          KS_PASS: ${{ steps.keystore.outputs.ks_pass }}
+          KEY_PASS: ${{ steps.keystore.outputs.key_pass }}
+        run: |
+          mkdir -p "$HOME/.bubblewrap"
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          cat > "$HOME/.bubblewrap/config.json" <<EOF
+          {
+            "jdkPath": "$JAVA_HOME",
+            "androidSdkPath": "$SDK_PATH"
+          }
+          EOF
+
+          npx http-server dist -p 4173 -s &
+          SERVER_PID=$!
+          sleep 2
+
+          node -e '
+            const fs = require("fs");
+            const twa = JSON.parse(fs.readFileSync("android-twa/twa-manifest.json", "utf8"));
+            twa.iconUrl = "http://127.0.0.1:4173/pwa-512x512.png";
+            twa.maskableIconUrl = "http://127.0.0.1:4173/pwa-maskable-512x512.png";
+            twa.monochromeIconUrl = "http://127.0.0.1:4173/pwa-maskable-512x512.png";
+            twa.shortcuts = [{
+              name: "Buka Kasir POS",
+              shortName: "Kasir POS",
+              url: "/?view=pos",
+              chosenIconUrl: "http://127.0.0.1:4173/pwa-192x192.png"
+            }];
+            fs.writeFileSync("android-twa/twa-manifest.json", JSON.stringify(twa, null, 2));
+          '
+
+          cd android-twa
+          bubblewrap update --skipVersionUpgrade
+          printf "%s\n%s\n" "$KS_PASS" "$KEY_PASS" | bubblewrap build --skipPwaValidation
+          kill $SERVER_PID || true
+
+          APK_FILE=$(find . -maxdepth 2 -name "*release-signed.apk" -o -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "File APK tidak ditemukan setelah build."
+            exit 1
+          fi
+          cp "$APK_FILE" toko-ogi-android.apk
+          ls -lh toko-ogi-android.apk
+
+      - name: Unggah Artefak APK ke GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: toko-ogi-android-apk
+          path: android-twa/toko-ogi-android.apk
+
+      - name: Tentukan Tag Rilis
+        id: release_meta
+        run: |
+          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
+            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Terbitkan APK Online ke GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: TOKO OGI Android (${{ steps.release_meta.outputs.tag }})
+          body: |
+            Rilis resmi **TOKO OGI Android APK** terhubung online ke `https://${{ github.event.inputs.target_host || 'gen-lang-client-0393982212.web.app' }}`.
+
+            **Cara Pasang:**
+            1. Unduh file `toko-ogi-android.apk` di bawah.
+            2. Buka file di HP/tablet Android dan izinkan instalasi aplikasi.
+            3. Buka aplikasi **TOKO OGI** lalu masuk menggunakan Akun Google staf toko.
+          make_latest: true
+          files: android-twa/toko-ogi-android.apk
