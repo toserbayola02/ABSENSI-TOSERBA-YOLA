@@ -268,7 +268,7 @@ async function saveGeofence(){
       if(data?.error)throw new Error(data.error);
       setInvitingEmployee(null);
       await loadData();
-      flash(data?.message||'Undangan akun berhasil dikirim.');
+      flash(data?.auditWarning||data?.message||'Undangan akun berhasil dikirim.',data?.auditWarning?'error':'success');
     }catch(error){
       flash(error?.message||'Undangan akun gagal dibuat. Pastikan fungsi server dan email Auth sudah dikonfigurasi.','error');
     }finally{setSaving(false);}
