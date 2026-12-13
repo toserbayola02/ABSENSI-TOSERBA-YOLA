@@ -549,7 +549,22 @@ function ActivityPage({logs,actors,onRefresh}){
   return matchesSearch&&(actionFilter==='all'||x.action===actionFilter);
  });
  const accountEvents=logs.filter(x=>['CREATE_EMPLOYEE_LOGIN','ACTIVATE_EMPLOYEE_LOGIN','DEACTIVATE_EMPLOYEE_LOGIN','SEND_EMPLOYEE_PASSWORD_RECOVERY'].includes(x.action)).length;
- return <><div className="page-intro"><div><span className="eyebrow">JEJAK PERUBAHAN DATA</span><h2>Riwayat Aktivitas</h2><p>Catatan tindakan ADMIN dan HRD pada periode rekap yang dipilih.</p></div><button className="secondary" onClick={onRefresh}><RefreshCw size={15}/> Muat ulang</button></div>
+ const exportCsv=()=>{
+  const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+  const rows=[['Waktu','Pelaku','Aktivitas','Tabel','ID Data','Sebelum','Sesudah']];
+  filtered.forEach(x=>rows.push([
+   new Date(x.created_at).toLocaleString('id-ID'),
+   actors[x.actor_user_id]||x.actor_user_id||'Akun tidak diketahui',
+   label(x.action),x.table_name,x.record_id||'',
+   JSON.stringify(x.before_data||{}),JSON.stringify(x.after_data||{})
+  ]));
+  const csv='\\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\\r\\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);const link=document.createElement('a');
+  link.href=url;link.download='Riwayat-Aktivitas-YOLA-'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+ };
+ return <><div className="page-intro"><div><span className="eyebrow">JEJAK PERUBAHAN DATA</span><h2>Riwayat Aktivitas</h2><p>Catatan tindakan ADMIN dan HRD pada periode rekap yang dipilih.</p></div><div className="button-row"><button className="secondary" onClick={exportCsv} disabled={!filtered.length}><Download size={15}/> Ekspor CSV</button><button className="secondary" onClick={onRefresh}><RefreshCw size={15}/> Muat ulang</button></div></div>
  <div className="report-summary employee-account-summary"><div><small>SELURUH AKTIVITAS</small><b>{logs.length}</b></div><div><small>AKTIVITAS AKUN</small><b>{accountEvents}</b></div><div><small>JENIS AKSI</small><b>{actions.length}</b></div><div><small>HASIL FILTER</small><b>{filtered.length}</b></div></div>
  <div className="panel table-panel"><div className="panel-head"><div><b>{filtered.length} aktivitas</b><small>Maksimal 300 catatan terbaru dalam periode ini</small></div><div className="button-row activity-filters"><select value={actionFilter} onChange={e=>setActionFilter(e.target.value)} aria-label="Filter jenis aktivitas"><option value="all">Semua jenis aktivitas</option>{actions.map(x=><option key={x} value={x}>{label(x)}</option>)}</select><div className="search-box"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari pelaku, aksi, atau data..."/></div></div></div>
  <div className="activity-list">{filtered.map(x=><article className="activity-item" key={x.id}><div className="activity-icon"><History size={17}/></div><div className="activity-body"><div className="activity-top"><b>{label(x.action)}</b><time>{new Date(x.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}</time></div><div className="activity-meta"><span>Pelaku: <b>{actors[x.actor_user_id]||'Akun tidak diketahui'}</b></span><span>Tabel: {x.table_name}</span><span>ID data: {x.record_id||'—'}</span></div>{x.after_data?.correction_reason&&<p className="activity-reason">Alasan: {x.after_data.correction_reason}</p>}<details><summary>Lihat detail sebelum & sesudah</summary><div className="activity-diff"><div><b>SEBELUM</b><pre>{JSON.stringify(x.before_data||{},null,2)}</pre></div><div><b>SESUDAH</b><pre>{JSON.stringify(x.after_data||{},null,2)}</pre></div></div></details></div></article>)}{!filtered.length&&<div className="empty activity-empty">{search||actionFilter!=='all'?'Tidak ada aktivitas yang cocok dengan filter.':'Belum ada riwayat aktivitas pada periode ini.'}</div>}</div></div></>;
