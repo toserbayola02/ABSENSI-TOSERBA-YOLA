@@ -211,7 +211,7 @@ async function compareSystemBackup(file){
     const parsed=JSON.parse(await file.text());
     const legacyExpected=['employees','profiles','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
     const expected=['employees','profiles','shift_codes','attendance_codes','attendance_records','work_schedules','leave_requests','shift_swap_requests','notifications','audit_logs','attendance_geofence'];
-    if(parsed?.application!=='Absensi Digital Toserba YOLA'||![1,2].includes(parsed?.format_version)||!parsed.tables)throw new Error('Struktur cadangan tidak sesuai.');
+    if(parsed?.application!=='Absensi Digital Toserba YOLA'||![1,2].includes(parsed?.format_version)||!parsed.tables||typeof parsed.tables!=='object'||Array.isArray(parsed.tables))throw new Error('Struktur cadangan tidak sesuai.');
     const required=parsed.format_version===1?legacyExpected:expected;
     if(required.some(t=>!Array.isArray(parsed.tables[t]))||Object.keys(parsed.tables).some(t=>!required.includes(t)))throw new Error('Struktur cadangan tidak sesuai.');
     if(parsed?.integrity?.algorithm!=='SHA-256'||typeof parsed.integrity.value!=='string')throw new Error('Tanda integritas tidak tersedia. Buat cadangan baru.');
@@ -220,14 +220,38 @@ async function compareSystemBackup(file){
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
     if(hash!==parsed.integrity.value)throw new Error('Integritas file gagal. Analisis dibatalkan.');
     const keys={employees:'id',profiles:'user_id',shift_codes:'code',attendance_codes:'code',attendance_records:'id',work_schedules:'id',leave_requests:'id',shift_swap_requests:'id',notifications:'id',audit_logs:'id',attendance_geofence:'id'};
+    const stable=value=>{
+      if(Array.isArray(value))return '['+value.map(stable).join(',')+']';
+      if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stable(value[key])).join(',')+'}';
+      return JSON.stringify(value);
+    };
     const summary={};
     for(const table of required){
+      const backupRows=parsed.tables[table],key=keys[table],backupMap=new Map();
+      for(const [index,row] of backupRows.entries()){
+        if(!row||typeof row!=='object'||Array.isArray(row))throw new Error(table+' · baris '+(index+1)+' bukan objek data yang valid.');
+        const value=row[key];
+        if(value===undefined||value===null||value==='')throw new Error(table+' · baris '+(index+1)+' tidak memiliki kunci '+key+'.');
+        const id=String(value);
+        if(backupMap.has(id))throw new Error(table+' · ditemukan kunci duplikat '+key+': '+id+'. Analisis dibatalkan.');
+        backupMap.set(id,row);
+      }
       const current=[];let offset=0;
-      while(true){const {data,error}=await supabase.from(table).select('*').range(offset,offset+999);if(error)throw new Error('Tidak dapat membaca '+table+': '+error.message);current.push(...(data||[]));if(!data||data.length<1000)break;offset+=1000;}
-      const key=keys[table],currentMap=new Map(current.map(row=>[String(row[key]),row]));
-      let added=0,changed=0,same=0;
-      for(const row of parsed.tables[table]){const id=String(row?.[key]??'');if(!currentMap.has(id)){added++;continue;}const existing=currentMap.get(id);currentMap.delete(id);if(JSON.stringify(row)!==JSON.stringify(existing))changed++;else same++;}
-      summary[table]={backup:parsed.tables[table].length,current:current.length,newRows:added,changedRows:changed,sameRows:same,onlyInCurrent:currentMap.size};
+      while(true){
+        const {data,error}=await supabase.from(table).select('*').range(offset,offset+999);
+        if(error)throw new Error('Tidak dapat membaca '+table+': '+error.message);
+        current.push(...(data||[]));
+        if(!data||data.length<1000)break;
+        offset+=1000;
+      }
+      const currentMap=new Map(current.map(row=>[String(row[key]),row]));
+      let onlyInBackup=0,changed=0,same=0;
+      for(const [id,row] of backupMap){
+        if(!currentMap.has(id)){onlyInBackup++;continue;}
+        const existing=currentMap.get(id);currentMap.delete(id);
+        if(stable(row)!==stable(existing))changed++;else same++;
+      }
+      summary[table]={backup:backupRows.length,current:current.length,newRows:onlyInBackup,onlyInBackup,changedRows:changed,sameRows:same,onlyInCurrent:currentMap.size};
     }
     setBackupComparison({fileName:file.name,createdAt:parsed.created_at,tables:summary,generatedAt:new Date().toISOString()});
     flash('Analisis selesai. Tidak ada data yang diubah.');
