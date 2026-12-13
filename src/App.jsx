@@ -219,6 +219,35 @@ async function compareSystemBackup(file){
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(core)));
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
     if(hash!==parsed.integrity.value)throw new Error('Integritas file gagal. Analisis dibatalkan.');
+    // Apply the same database-level safeguards before comparing any rows.
+    const rows=parsed.tables, issues=[];
+    const enumCheck=(table,field,allowed)=>rows[table].forEach((row,index)=>{if(!allowed.includes(row?.[field]))issues.push(table+' · baris '+(index+1)+' '+field+' tidak valid.');});
+    const dateCheck=(table,field)=>rows[table].forEach((row,index)=>{const value=row?.[field];if(typeof value!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)||Number.isNaN(Date.parse(value+'T00:00:00Z'))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)issues.push(table+' · baris '+(index+1)+' '+field+' bukan tanggal kalender yang valid.');});
+    enumCheck('employees','employment_type',['karyawan','magang']);
+    enumCheck('employees','employment_status',['aktif','nonaktif']);
+    enumCheck('profiles','role',['admin','hrd','karyawan','magang']);
+    enumCheck('attendance_records','source',['self','hrd','admin']);
+    enumCheck('attendance_records','attendance_code',STATUS);
+    enumCheck('leave_requests','attendance_code',['I','SD','IK','C','SB','CH','CD']);
+    enumCheck('leave_requests','status',['pending','approved','rejected']);
+    enumCheck('shift_swap_requests','status',['pending','awaiting_hr','approved','rejected']);
+    dateCheck('work_schedules','work_date');
+    dateCheck('attendance_records','work_date');
+    dateCheck('leave_requests','start_date');dateCheck('leave_requests','end_date');
+    dateCheck('shift_swap_requests','work_date');
+    rows.leave_requests.forEach((row,index)=>{if(row?.start_date>row?.end_date)issues.push('leave_requests · baris '+(index+1)+' rentang tanggal terbalik.');});
+    rows.attendance_records.forEach((row,index)=>{if(!Number.isInteger(row?.late_minutes)||row.late_minutes<0||!Number.isInteger(row?.early_leave_minutes)||row.early_leave_minutes<0)issues.push('attendance_records · baris '+(index+1)+' durasi keterlambatan/pulang tidak valid.');});
+    if(rows.attendance_geofence.length>1)issues.push('attendance_geofence hanya boleh memiliki satu konfigurasi.');
+    rows.attendance_geofence.forEach((row,index)=>{if(row?.id!==true||!Number.isInteger(row?.radius_m)||row.radius_m<25||row.radius_m>500)issues.push('attendance_geofence · baris '+(index+1)+' konfigurasi tidak valid.');});
+    const ids=table=>new Set(rows[table].map(row=>String(row?.[table==='employees'?'id':table==='profiles'?'user_id':table==='shift_codes'||table==='attendance_codes'?'code':'id'])));
+    const employeeIds=ids('employees'),userIds=ids('profiles'),shiftIds=parsed.format_version>=2?ids('shift_codes'):null,attendanceIds=parsed.format_version>=2?ids('attendance_codes'):null;
+    const refCheck=(table,field,set,optional=false)=>rows[table].forEach((row,index)=>{const value=row?.[field];if((value===null||value===undefined||value==='')&&optional)return;if(!set.has(String(value)))issues.push(table+' · baris '+(index+1)+' '+field+' tidak memiliki relasi pada cadangan.');});
+    refCheck('profiles','employee_id',employeeIds,true);
+    ['attendance_records','work_schedules','leave_requests'].forEach(table=>refCheck(table,'employee_id',employeeIds));
+    if(parsed.format_version>=2){refCheck('work_schedules','shift_code',shiftIds);refCheck('attendance_records','attendance_code',attendanceIds);refCheck('leave_requests','attendance_code',attendanceIds);}
+    refCheck('shift_swap_requests','requester_employee_id',employeeIds);refCheck('shift_swap_requests','target_employee_id',employeeIds);
+    [['attendance_records','created_by'],['attendance_records','updated_by'],['work_schedules','created_by'],['leave_requests','reviewed_by'],['shift_swap_requests','reviewed_by'],['notifications','recipient_user_id'],['audit_logs','actor_user_id'],['attendance_geofence','updated_by']].forEach(([table,field])=>refCheck(table,field,userIds,true));
+    if(issues.length)throw new Error('Validasi sebelum perbandingan menemukan '+issues.length+' masalah. Contoh: '+issues.slice(0,5).join(' | '));
     const keys={employees:'id',profiles:'user_id',shift_codes:'code',attendance_codes:'code',attendance_records:'id',work_schedules:'id',leave_requests:'id',shift_swap_requests:'id',notifications:'id',audit_logs:'id',attendance_geofence:'id'};
     const stable=value=>{
       if(Array.isArray(value))return '['+value.map(stable).join(',')+']';
@@ -244,7 +273,13 @@ async function compareSystemBackup(file){
         if(!data||data.length<1000)break;
         offset+=1000;
       }
-      const currentMap=new Map(current.map(row=>[String(row[key]),row]));
+      const currentMap=new Map();
+      for(const row of current){
+        const id=String(row?.[key]);
+        if(id==='undefined'||id==='null'||id==='')throw new Error('Data aktif '+table+' memiliki baris tanpa kunci '+key+'.');
+        if(currentMap.has(id))throw new Error('Data aktif '+table+' memiliki kunci duplikat '+key+': '+id+'. Perbandingan dihentikan agar hasil tidak menyesatkan.');
+        currentMap.set(id,row);
+      }
       let onlyInBackup=0,changed=0,same=0;
       for(const [id,row] of backupMap){
         if(!currentMap.has(id)){onlyInBackup++;continue;}
