@@ -65,6 +65,42 @@ Deno.serve(async (req: Request) => {
     }
 
     const action = String(payload.action ?? "invite").trim().toLowerCase();
+    if (action === "send_recovery") {
+      const targetUserId = String(payload.userId ?? "").trim();
+      if (!targetUserId) return json({ error: "Akun tujuan tidak valid." }, 400);
+      const { data: target, error: targetError } = await adminClient
+        .from("profiles")
+        .select("user_id,employee_id,full_name,role,is_active")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) return json({ error: "Akun karyawan tidak ditemukan." }, 404);
+      const manageableRoles = actor.role === "admin" ? ["admin", "hrd", "karyawan", "magang"] : ["karyawan", "magang"];
+      if (!manageableRoles.includes(target.role)) return json({ error: "Anda tidak memiliki izin untuk mengirim pemulihan akun dengan peran tersebut." }, 403);
+      if (target.is_active !== true) return json({ error: "Aktifkan akun terlebih dahulu sebelum mengirim tautan pemulihan." }, 409);
+      const { data: authUser, error: authUserError } = await adminClient.auth.admin.getUserById(targetUserId);
+      if (authUserError) throw authUserError;
+      const targetEmail = authUser.user?.email;
+      if (!targetEmail) return json({ error: "Akun ini tidak memiliki email yang dapat dipulihkan." }, 409);
+      if (!authUser.user?.email_confirmed_at) return json({ error: "Email akun belum dikonfirmasi. Akun ini masih menunggu penyelesaian undangan; kirim undangan melalui pengaturan Auth Supabase." }, 409);
+      const { error: recoveryError } = await authClient.auth.resetPasswordForEmail(targetEmail, {
+        redirectTo: allowedOrigin,
+      });
+      if (recoveryError) return json({ error: recoveryError.message }, 400);
+      const { error: auditError } = await adminClient.from("audit_logs").insert({
+        actor_user_id: authData.user.id,
+        action: "SEND_EMPLOYEE_PASSWORD_RECOVERY",
+        table_name: "profiles",
+        record_id: targetUserId,
+        before_data: null,
+        after_data: { employee_id: target.employee_id, full_name: target.full_name, role: target.role, email: targetEmail },
+      });
+      return json({
+        success: true,
+        message: "Email pemulihan password berhasil diminta untuk dikirim.",
+        auditWarning: auditError ? "Email pemulihan diminta, tetapi riwayat aktivitas gagal dicatat." : null,
+      });
+    }
     if (action === "set_active") {
       const targetUserId = String(payload.userId ?? "").trim();
       const active = payload.active;
