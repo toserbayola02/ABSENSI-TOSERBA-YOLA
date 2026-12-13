@@ -465,3 +465,6 @@ th{position:sticky;top:0;z-index:1}
 .attendance-matrix .matrix-total-late,.attendance-matrix .matrix-total-early{background:#fff0dd;color:#9a5419}
 .attendance-matrix .matrix-total-absent{background:#fce4e4;color:#a33131}
 @media(max-width:700px){.attendance-matrix .matrix-total-head,.attendance-matrix .matrix-total{min-width:61px;font-size:9px;padding-left:3px;padding-right:3px}}
+
+.attendance-matrix-head .matrix-actions{align-items:center;gap:8px;flex-wrap:wrap}.matrix-export-button{white-space:nowrap}.attendance-matrix .matrix-grand-total td{position:sticky;bottom:0;z-index:3;background:#e8edf7;color:#172d50;font-weight:800;border-top:2px solid #526da7}.attendance-matrix .matrix-grand-total .matrix-no{left:0;z-index:5}.attendance-matrix .matrix-grand-total .matrix-name{left:42px;z-index:5}.attendance-matrix .matrix-grand-total .matrix-position{left:222px;z-index:5}.attendance-matrix .matrix-grand-total .matrix-day-total{min-width:43px;text-align:center;font-size:11px;font-weight:800;background:#dce7f7}.attendance-matrix .matrix-grand-total .matrix-total{background:#dce7f7;color:#172d50}
+@media(max-width:700px){.attendance-matrix-head .matrix-actions{width:100%;justify-content:space-between}.matrix-export-button{font-size:11px;padding:7px 9px}.attendance-matrix .matrix-grand-total .matrix-position{left:187px}}
