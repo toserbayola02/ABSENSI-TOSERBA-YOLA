@@ -222,7 +222,7 @@ async function compareSystemBackup(file){
     // Apply the same database-level safeguards before comparing any rows.
     const rows=parsed.tables, issues=[];
     const enumCheck=(table,field,allowed)=>rows[table].forEach((row,index)=>{if(!allowed.includes(row?.[field]))issues.push(table+' · baris '+(index+1)+' '+field+' tidak valid.');});
-    const dateCheck=(table,field)=>rows[table].forEach((row,index)=>{const value=row?.[field];if(typeof value!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)||Number.isNaN(Date.parse(value+'T00:00:00Z'))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)issues.push(table+' · baris '+(index+1)+' '+field+' bukan tanggal kalender yang valid.');});
+    const dateCheck=(table,field)=>rows[table].forEach((row,index)=>{const value=row?.[field];if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value+'T00:00:00Z'))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)issues.push(table+' · baris '+(index+1)+' '+field+' bukan tanggal kalender yang valid.');});
     enumCheck('employees','employment_type',['karyawan','magang']);
     enumCheck('employees','employment_status',['aktif','nonaktif']);
     enumCheck('profiles','role',['admin','hrd','karyawan','magang']);
