@@ -15,6 +15,8 @@
 .employee-pattern-row{flex-wrap:wrap}.employee-pattern-row>span{flex:0 0 100%}.employee-pattern-row input{flex:1 1 150px;min-width:120px;padding:7px 9px;border:1px solid #dce3eb;border-radius:7px;background:#fff;font-size:11px;color:#263b59}.employee-pattern-row select{flex:0 0 90px}
 
 
+.activity-filters{align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.activity-filters select{min-height:36px;max-width:220px;padding:7px 10px;border:1px solid var(--line,#dce3eb);border-radius:9px;background:var(--surface,#fff);color:var(--text,#344054);font-size:12px}
 .activity-list{display:flex;flex-direction:column}
 .activity-item{display:flex;gap:14px;padding:18px 20px;border-top:1px solid var(--line,#e8edf2)}
 .activity-icon{width:36px;height:36px;flex:0 0 36px;border-radius:11px;background:#eef4ff;color:#4268a5;display:grid;place-items:center}
@@ -29,7 +31,7 @@
 .activity-diff>div{min-width:0;background:var(--surface-soft,#f7f9fc);border:1px solid var(--line,#e8edf2);border-radius:10px;padding:10px}
 .activity-diff pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font-size:11px;margin:8px 0 0;color:var(--muted,#667085)}
 .activity-empty{padding:36px 18px}
-@media(max-width:640px){.activity-item{padding:14px 12px}.activity-top{align-items:flex-start;flex-direction:column;gap:4px}.activity-diff{grid-template-columns:1fr}.activity-meta{gap:6px;flex-direction:column}}
+@media(max-width:640px){.activity-filters{width:100%;align-items:stretch;flex-direction:column}.activity-filters select,.activity-filters .search-box{width:100%;max-width:none}.activity-item{padding:14px 12px}.activity-top{align-items:flex-start;flex-direction:column;gap:4px}.activity-diff{grid-template-columns:1fr}.activity-meta{gap:6px;flex-direction:column}}
 
 
 .leave-notice-panel{margin:0 0 18px}.leave-notice-list{display:flex;flex-direction:column}.leave-notice{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}.leave-notice>div{display:flex;flex-direction:column;gap:5px;min-width:0}.leave-notice b{font-size:12px;color:#344054}.leave-notice small{font-size:10px;line-height:1.5;color:var(--muted)}.leave-notice .status-tag{flex:0 0 auto;margin-top:1px}
