@@ -472,3 +472,5 @@ th{position:sticky;top:0;z-index:1}
 .matrix-employee-filter{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;font-weight:700;white-space:nowrap}
 .matrix-employee-filter select{max-width:190px;min-width:155px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 9px;background:var(--surface);color:var(--text);font:inherit;font-weight:600}
 @media(max-width:700px){.attendance-matrix-head .matrix-actions{align-items:stretch}.matrix-employee-filter{flex:1;min-width:100%;justify-content:space-between}.matrix-employee-filter select{flex:1;max-width:none}.attendance-matrix-head .matrix-count{display:block}}
+
+.attendance-matrix .matrix-total-leave{background:#e8e2f8;color:#65468e}
