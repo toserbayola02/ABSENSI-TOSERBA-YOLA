@@ -43,3 +43,12 @@ Body:
 Role yang diterima: `admin`, `hrd`, `karyawan`, `magang`, dengan batas kewenangan di atas.
 
 Fungsi mengirim undangan email. Pengguna menyelesaikan proses melalui tautan undangan Supabase Auth; tidak ada password awal yang dikirim atau disimpan oleh aplikasi.
+
+
+## Pemantauan status akun
+
+Tindakan `list_status` hanya dapat dipanggil ADMIN/HRD aktif melalui Edge Function. Server mengambil email, status konfirmasi email, dan waktu login terakhir dari Supabase Auth Admin API; service-role key tidak pernah dikirim ke browser. HRD hanya menerima data akun KARYAWAN/MAGANG, sedangkan ADMIN dapat memeriksa semua peran. Pemeriksaan akun dilakukan dalam kelompok kecil untuk membatasi beban Auth API.
+
+## URL pemulihan password
+
+Tambahkan origin aplikasi yang digunakan pada Supabase Dashboard → Authentication → URL Configuration → Redirect URLs. Nilai `APP_ORIGIN` harus sama dengan origin aplikasi yang dipakai untuk tautan pemulihan. Jika menggunakan domain preview Vercel, tambahkan domain preview tersebut secara eksplisit dan atur `APP_ORIGIN` sesuai lingkungan.
