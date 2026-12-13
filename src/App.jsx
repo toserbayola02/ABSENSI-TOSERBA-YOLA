@@ -757,6 +757,17 @@ function AttendancePage({records,todayRecords=[],employees,isHR,employee,onRefre
   const todayLabel=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const timeLabel=value=>value?new Date(value).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'--:--';
   const matrixSummary=useMemo(()=>{const out={};for(const person of employees){const rows=records.filter(x=>x.employee_id===person.id);out[person.id]={present:0,off:0,permission:0,sick:0,late:0,early:0,absent:0};for(const row of rows){const m=out[person.id],code=row.attendance_code;if(code==='1')m.present++;if(['OFF','OP'].includes(code))m.off++;if(['I','IK','SB'].includes(code))m.permission++;if(['SD','CH','CD'].includes(code))m.sick++;if(code==='M')m.absent++;if(Number(row.late_minutes)>0||code==='T')m.late++;if(Number(row.early_leave_minutes)>0||code==='PS')m.early++;}}return out;},[employees,records]);
+  const matrixDates=useMemo(()=>periodDates(range.start,range.end),[range.start,range.end]);
+  const matrixEmployees=employees.filter(x=>x.employment_status!=='nonaktif');
+  const matrixTotals=useMemo(()=>Object.values(matrixSummary).reduce((total,row)=>{Object.keys(total).forEach(key=>total[key]+=row[key]||0);return total;},{present:0,off:0,permission:0,sick:0,late:0,early:0,absent:0}),[matrixSummary]);
+  const exportAttendanceMatrix=()=>{
+    const headers=['NO','NAMA','JABATAN',...matrixDates.map(d=>dateISO(d)),'HADIR','LIBUR','IZIN','SAKIT','TELAT','PULANG AWAL','MANGKIR'];
+    const data=[['REKAP ABSENSI TOSERBA YOLA'],['Periode',range.start+' s/d '+range.end],headers];
+    matrixEmployees.forEach((person,index)=>{const summary=matrixSummary[person.id]||{};const cells=matrixDates.map(d=>{const key=dateISO(d);const record=records.find(x=>x.employee_id===person.id&&x.work_date===key);const schedule=schedules.find(x=>x.employee_id===person.id&&x.work_date===key);return record?.attendance_code||(record?.check_in_at?'1':schedule?.shift_code)||'';});data.push([index+1,person.full_name,person.position||'',...cells,summary.present||0,summary.off||0,summary.permission||0,summary.sick||0,summary.late||0,summary.early||0,summary.absent||0]);});
+    data.push(['','TOTAL','',...matrixDates.map(d=>records.filter(x=>x.work_date===dateISO(d)&&(x.check_in_at||x.attendance_code==='1')).length),matrixTotals.present,matrixTotals.off,matrixTotals.permission,matrixTotals.sick,matrixTotals.late,matrixTotals.early,matrixTotals.absent]);
+    const sheet=XLSX.utils.aoa_to_sheet(data);sheet['!cols']=[{wch:6},{wch:26},{wch:16},...matrixDates.map(()=>({wch:8})),...Array(7).fill({wch:13})];
+    const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'Rekap Absensi');XLSX.writeFile(book,'Rekap-Absensi-YOLA-'+range.start+'-'+range.end+'.xlsx');
+  };
   return <>
     <div className="page-intro"><div><span className="eyebrow">PUSAT KEHADIRAN • TOSERBA YOLA</span><h2>{isHR?'Monitoring Absensi':'Absensi Saya'}</h2><p>{isHR?'Pantau kehadiran tim dan kelola bukti absensi.':'Pastikan kehadiran tercatat sebelum memulai dan setelah selesai bekerja.'}</p></div><div className="button-row">{!isHR&&<button className="secondary" onClick={openLeave}>Ajukan izin</button>}<button className="secondary" onClick={onRefresh}><RefreshCw size={15}/> Muat ulang</button></div></div>
     {isHR&&<section className="panel attendance-matrix-panel">
