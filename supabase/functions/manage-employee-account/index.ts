@@ -120,6 +120,7 @@ Deno.serve(async (req: Request) => {
       });
     }
     if (action !== "invite") return json({ error: "Jenis tindakan tidak dikenali." }, 400);
+    const employeeId = String(payload.employeeId ?? "").trim();
     const email = String(payload.email ?? "").trim().toLowerCase();
     const requestedRole = String(payload.role ?? "karyawan").trim().toLowerCase();
     const allowedRoles = actor.role === "admin" ? ["admin", "hrd", "karyawan", "magang"] : ["karyawan", "magang"];
