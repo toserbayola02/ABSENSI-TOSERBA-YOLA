@@ -41,6 +41,7 @@ Deno.serve(async (req: Request) => {
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  let action = "invite";
 
   try {
     const { data: authData, error: authError } = await authClient.auth.getUser(token);
@@ -64,7 +65,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Format permintaan tidak valid." }, 400);
     }
 
-    const action = String(payload.action ?? "invite").trim().toLowerCase();
+    action = String(payload.action ?? "invite").trim().toLowerCase();
     if (action === "list_status") {
       const visibleRoles = actor.role === "admin" ? ["admin", "hrd", "karyawan", "magang"] : ["karyawan", "magang"];
       const { data: profiles, error: profilesError } = await adminClient
@@ -273,6 +274,6 @@ Deno.serve(async (req: Request) => {
     }, 201);
   } catch (error) {
     console.error("manage-employee-account:", error);
-    return json({ error: "Terjadi kesalahan saat membuat akun. Periksa data dan konfigurasi email Auth." }, 500);
+    return json({ error: action === "list_status" ? "Status akun gagal dimuat. Periksa koneksi Auth Supabase." : "Terjadi kesalahan saat mengelola akun. Periksa data dan konfigurasi email Auth." }, 500);
   }
 });
